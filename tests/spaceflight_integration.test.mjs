@@ -293,7 +293,10 @@ for (const [gesture, sign] of [['spread', 1], ['pinch', -1]]) {
     }
     r.advance(.15);
     const after = r.finite().camera;
-    assert.ok(sign * (after.z - before.z) > .01, `${gesture} must translate in the expected direction`);
+    const box = r.get('world').getBoundingClientRect();
+    const expectedTravel = sign * 120 * 47.5 / Math.min(box.width, box.height);
+    assert.ok(Math.abs(after.z - before.z - expectedTravel) < 1e-8,
+      `${gesture} must travel at half the original touch sensitivity`);
     for (const field of ['x', 'y', 'yaw', 'pitch']) assert.equal(after[field], before[field], field);
   });
 }

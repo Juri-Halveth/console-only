@@ -27,7 +27,7 @@
       }
     };
   }
-  function distanceControls(canvas,{active,read,set,rotate,tap}){
+  function distanceControls(canvas,{active,read,set,rotate,tap,touchGain=1,onZoomIn}){
     const pointers=new Map();let pinching=false,span=0;
     const gap=()=>{const [a,b]=pointers.values();return Math.hypot(a.x-b.x,a.y-b.y);};
     const setFactor=f=>set(bounded((1+read())*f-1,innerDistance,farDistance));
@@ -48,8 +48,18 @@
       const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
       if(Math.hypot(p.x-p.x0,p.y-p.y0)>3)p.moved=true;
       if(pointers.size===2){
-        const now=gap();if(now>2&&span>2)setFactor(span/now);span=now;
-      }else if(pointers.size===1&&p.moved&&active())rotate(dx,dy);
+        const now=gap();
+        if(now>2&&span>2){
+          const gain=e.pointerType==='touch'?touchGain:1;
+          const before=read();
+          setFactor((span/now)**gain);
+          if(e.pointerType==='touch'&&read()<before)onZoomIn?.(4*Math.log((1+before)/(1+read())));
+        }
+        span=now;
+      }else if(pointers.size===1&&p.moved&&active()){
+        const gain=e.pointerType==='touch'?touchGain:1;
+        rotate(dx*gain,dy*gain);
+      }
     },true);
     function release(e){
       const p=pointers.get(e.pointerId);if(!p)return;stop(e);pointers.delete(e.pointerId);
