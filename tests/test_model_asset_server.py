@@ -28,7 +28,9 @@ class ModelAssetServer(unittest.TestCase):
                     for route, source, mime in (('', 'index.html', 'text/html'),
                                                 ('airlock.css', 'airlock.css', 'text/css'),
                                                 ('airlock.js', 'airlock.js', 'text/javascript'),
+                                                ('airlock.js?v=1234', 'airlock.js', 'text/javascript'),
                                                 ('preview.js', 'preview.js', 'text/javascript'),
+                                                ('preview.js?v=abcd', 'preview.js', 'text/javascript'),
                                                 ('horizon_space.mjs', 'horizon_space.mjs', 'text/javascript')):
                         with self.subTest(route=route), urlopen(url+route, timeout=4) as response:
                             self.assertEqual(response.headers.get_content_type(), mime)
