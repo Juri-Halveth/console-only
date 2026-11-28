@@ -73,7 +73,7 @@ intro = '''<section class="public-ready" aria-labelledby="what-is-korridot">
 <a href="https://juri-halveth.github.io/arbeiten/#contact">Projekt anfragen</a>
 </nav>
 <details id="so-funktioniert-es"><summary>20-Sekunden-Start: Wie fliege ich?</summary>
-<ol><li>Rechte Maustaste halten und mit dem Mauszeiger steuern; auf Touch-Geräten gedrückt ziehen.</li>
+<ol><li>Rechte Maustaste halten und mit dem Mauszeiger steuern. Auf dem Touchscreen mit einem Finger wischen, um sich umzusehen. Zwei Finger auseinanderziehen, um vorwärtszufliegen, und zusammenziehen, um rückwärtszufliegen.</li>
 <li><strong>W</strong> vorwärts, <strong>S</strong> zurück, <strong>Shift+S</strong> schneller zurück, <strong>X</strong> bremsen.</li>
 <li>Ein Ereignis anklicken oder rechts in der Zeitspur auswählen: Herkunft, Zeit und Ergebnis lesen.</li></ol>
 </details>

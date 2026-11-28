@@ -146,7 +146,6 @@ class KorridotUIStaticTests(unittest.TestCase):
 
     def test_continuous_control_loop_and_predictable_stop(self):
         self.assertContains("canvas.addEventListener('contextmenu',event=>event.preventDefault())",JS)
-        self.assertContains("const mode=event.pointerType==='touch'||event.button===2?'pilot':'look'",JS)
         self.assertContains('function animate(time)',JS)
         self.assertContains('if(document.hidden)',JS)
         self.assertOmits('setInterval(animate',JS)
@@ -188,7 +187,8 @@ class KorridotUIStaticTests(unittest.TestCase):
         self.assertContains("keys.has('d')",JS)
         self.assertContains("keys.has('e')",JS)
         self.assertContains('thrustHeld=false',JS)
-        self.assertContains('Touch gedrückt halten/ziehen',HTML)
+        self.assertContains('Mit einem Finger wischen zum Umsehen',HTML)
+        self.assertContains('zusammenziehen zum Rückwärtsfliegen',HTML)
         self.assertContains('Rechte Maustaste halten',HTML)
         self.assertContains('kein laufendes Programm', JS)
 

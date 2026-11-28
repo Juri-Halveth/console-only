@@ -346,7 +346,7 @@
   function restoreCamera(observation){
     if(btcFlight.active)stopBitcoinFlight();
     motion=false;routeAutopilot=false;targetZ=null;keys.clear();
-    thrustHeld=reverseHeld=brakeHeld=false;pointerStart=null;
+    thrustHeld=reverseHeld=brakeHeld=false;pointerStart=null;touches.clear();
     shipVX=shipVY=shipVZ=flightSpeed=wheelImpulse=opticalBeta=0;
     const p=observation.camera;shipX=p.x;shipY=p.y;cameraZ=p.z;
     const s=observation.interior;
@@ -512,6 +512,8 @@
   let resolution = 1;
   let targets = [];
   let pointerStart = null;
+  const touches = new Map();
+  let pinchSpan = 0;
   let dragged = false;
   let view = null;
   let lastHover = null;
@@ -638,7 +640,7 @@
     if (selected === CORE) {
       line(detail, 'NAVIGATION · RAUMGEOMETRIE', 'small');
       line(detail, 'Schwarzes Loch · KORRIDOT', 'h3');
-      line(detail, 'Mit W näherst du dich dem Horizont. Auf dem Touchscreen halte die Szene gedrückt. Im Innenraum zählt jede zurückgelegte Strecke zur nächsten Schale.');
+      line(detail, 'Mit W näherst du dich dem Horizont. Wische zum Umsehen. Ziehe zwei Finger auseinander für den Vorflug oder zusammen für den Rückflug. Im Innenraum zählt jede zurückgelegte Strecke zur nächsten Schale.');
       line(detail, 'Beim Umschauen folgt der gekrümmte Sternhimmel deiner Blickrichtung. Home bringt dich zum Eingang zurück.');
       line(detail, 'Der Horizont ist eine Position im Modell. Über die Navigation startest du kein laufendes Programm auf einem anderen Rechner.');
       return;
@@ -1603,6 +1605,11 @@
       spatialTools?.meter(undefined);
     }
     routeAutopilot=false;motion=false;updateMotionButton();targetZ=horizonCenter()[2]-22;
+    if(window.matchMedia('(pointer: coarse)').matches){
+      [shipX,shipY]=horizonCenter();cameraZ=targetZ;targetZ=null;
+      shipVX=shipVY=shipVZ=flightSpeed=wheelImpulse=0;
+      yawOffset=pitchOffset=targetYaw=targetPitch=roll=0;
+    }
     selected=CORE;showDetail();drawScene();
     canvas.scrollIntoView?.({block:'center',behavior:'instant'});
     canvas.focus({preventScroll:true});
@@ -1632,16 +1639,60 @@
     targetYaw=yawOffset+nx*1.4*weight;
     targetPitch=clamp(pitchOffset+ny*.8*weight,-1.48,1.48);
   }
+  function translateShip(step) {
+    if(interior)horizonSpace.advanceInside(interior,step);
+    else if(horizonSpace)interior=horizonSpace.enterHorizon([shipX,shipY,cameraZ],step,horizonCenter());
+    if(interior)[shipX,shipY,cameraZ]=horizonSpace.interiorPosition(interior);
+    else {shipX+=step[0];shipY+=step[1];cameraZ+=step[2];}
+  }
+  function fingerSpan() {
+    const [a,b]=touches.values();
+    return Math.hypot(a.x-b.x,a.y-b.y);
+  }
+  function applyPinch() {
+    if(touches.size!==2)return;
+    const span=fingerSpan();
+    const delta=span-pinchSpan;
+    pinchSpan=span;
+    if(!delta)return;
+    const distance=delta*95/Math.max(1,Math.min(width,height));
+    if(btcFlight.active){
+      btcFlight.orbitDistance=clamp(btcFlight.orbitDistance-distance,3,200);
+      return;
+    }
+    const cp=Math.cos(pitchOffset);
+    translateShip([distance*Math.sin(yawOffset)*cp,distance*Math.sin(pitchOffset),distance*Math.cos(yawOffset)*cp]);
+  }
+  function beginLook(id,p,mode) {
+    pointerStart={id,x:p.x,y:p.y,startYaw:targetYaw,startPitch:targetPitch,
+      startBtcYaw:btcFlight.orbitYaw,startBtcPitch:btcFlight.orbitPitch,mode,at:performance.now()};
+    dragged=false;
+  }
+  function rebaseTouch() {
+    pointerStart=null;
+    if(touches.size===2)pinchSpan=fingerSpan();
+    if(touches.size===1){
+      const [[id,p]]=touches;
+      beginLook(id,p,'look');
+      pointerStart.afterPinch=true;
+    }
+  }
   function endPointer(event) {
+    if(touches.has(event.pointerId)){
+      if(touches.size===2)applyPinch();
+      touches.delete(event.pointerId);
+      if(!pointerStart || pointerStart.afterPinch){
+        rebaseTouch();
+        return;
+      }
+    }
     if(!pointerStart || pointerStart.id!==event.pointerId)return;
     const initial=pointerStart;
     pointerStart=null;
     if(initial.mode==='pilot')thrustHeld=false;
     if(canvas.hasPointerCapture(event.pointerId))canvas.releasePointerCapture(event.pointerId);
     if(dragged){dragged=false;return;}
-    // Touch tap still selects receipt markers; touch hold/drag flies.
-    if(initial.mode==='pilot' && !(event.pointerType==='touch' && !dragged &&
-      performance.now()-initial.at<260)) return;
+    if(initial.mode==='pilot' || (event.pointerType==='touch' && performance.now()-initial.at>=260))return;
     const p=localPoint(event),key=pick(p.x,p.y);
     if(key){selected=key;motion=false;targetZ=null;updateMotionButton();showDetail();}
     else {selected=null;showDetail();}
@@ -1651,11 +1702,18 @@
   canvas.addEventListener('pointerdown',event=>{
     if(event.pointerType!=='touch'&&event.button!==0&&event.button!==2)return;
     const p=localPoint(event);
-    // Right-held mouse and touch both control live thrust + direction.
-    const mode=event.pointerType==='touch'||event.button===2?'pilot':'look';
-    pointerStart={id:event.pointerId,x:p.x,y:p.y,startYaw:targetYaw,startPitch:targetPitch,
-      startBtcYaw:btcFlight.orbitYaw,startBtcPitch:btcFlight.orbitPitch,mode,at:performance.now()};
-    dragged=false;
+    const touch=event.pointerType==='touch';
+    if((touch && pointView()) || (!touch && touches.size))return;
+    const mode=!touch && event.button===2?'pilot':'look';
+    if(touch){
+      if(touches.size===2)applyPinch();
+      touches.set(event.pointerId,p);
+      motion=routeAutopilot=thrustHeld=false;targetZ=null;
+      shipVX=shipVY=shipVZ=flightSpeed=wheelImpulse=0;
+      updateMotionButton();
+    }
+    if(touches.size>1)rebaseTouch();
+    else beginLook(event.pointerId,p,mode);
     if(mode==='pilot'){
       thrustHeld=true;
       steerTo(p,.6);
@@ -1666,6 +1724,11 @@
   });
   canvas.addEventListener('pointermove',event=>{
     const p=localPoint(event);
+    if(event.pointerType==='touch'){
+      if(!touches.has(event.pointerId))return;
+      touches.set(event.pointerId,p);
+      if(touches.size!==1)return;
+    }
     if(pointerStart&&pointerStart.id===event.pointerId){
       const dx=p.x-pointerStart.x,dy=p.y-pointerStart.y;
       if(Math.hypot(dx,dy)>6)dragged=true;
@@ -1684,10 +1747,12 @@
     }
   });
   canvas.addEventListener('pointerup',endPointer);
-  canvas.addEventListener('pointercancel',event=>{
+  function cancelPointer(event){
+    if(touches.delete(event.pointerId)){rebaseTouch();return;}
     if(pointerStart&&pointerStart.id===event.pointerId){pointerStart=null;dragged=false;thrustHeld=false;}
-  });
-  canvas.addEventListener('lostpointercapture',()=>{if(pointerStart){pointerStart=null;thrustHeld=false;dragged=false;}});
+  }
+  canvas.addEventListener('pointercancel',cancelPointer);
+  canvas.addEventListener('lostpointercapture',cancelPointer);
   canvas.addEventListener('wheel',event=>{
     event.preventDefault();
     // Wheel contributes a decaying velocity impulse instead of stepping cameraZ.
@@ -1723,14 +1788,14 @@
     const key=event.key.length===1&&event.key!==' '?event.key.toLowerCase():event.key;
     keys.delete(key);
   });
-  canvas.addEventListener('blur',()=>{keys.clear();thrustHeld=false;pointerStart=null;});
+  canvas.addEventListener('blur',()=>{keys.clear();touches.clear();thrustHeld=false;pointerStart=null;});
   window.addEventListener('blur',()=>{
-    keys.clear();thrustHeld=false;pointerStart=null;releaseReverse();releaseBrake();
+    keys.clear();touches.clear();thrustHeld=false;pointerStart=null;releaseReverse();releaseBrake();
   });
   window.addEventListener('resize',drawScene);
   document.addEventListener('visibilitychange',()=>{
     lastFrame=0;simulationLast=null;
-    if(document.hidden){thrustHeld=false;keys.clear();pointerStart=null;
+    if(document.hidden){thrustHeld=false;keys.clear();touches.clear();pointerStart=null;
       releaseReverse();releaseBrake();}
   });
   function animate(time) {
@@ -1742,6 +1807,7 @@
     const dt=lastFrame?clamp((time-lastFrame)/1000,0,.05):0;
     lastFrame=time;
     if(document.hidden){requestAnimationFrame(animate);return;}
+    applyPinch();
     if((horizonFlight || interior) && !reducedMotion)driftSeconds+=dt;
     if(btcFlight.active){
       const yr=(keys.has('ArrowRight')?1:0)-(keys.has('ArrowLeft')?1:0);
@@ -1796,10 +1862,7 @@
       if(Math.abs(diff)<.04){cameraZ=targetZ;shipX=goalX;shipY=goalY;targetZ=null;}
     }else{
       const step=[(oldVX+shipVX)*.5*dt,(oldVY+shipVY)*.5*dt,(oldVZ+shipVZ)*.5*dt];
-      if(interior)horizonSpace.advanceInside(interior,step);
-      else if(horizonSpace)interior=horizonSpace.enterHorizon([shipX,shipY,cameraZ],step,horizonCenter());
-      if(interior)[shipX,shipY,cameraZ]=horizonSpace.interiorPosition(interior);
-      else {shipX+=step[0];shipY+=step[1];cameraZ+=step[2];}
+      translateShip(step);
     }
     if(braking&&Math.hypot(shipVX,shipVY,shipVZ)<.03)shipVX=shipVY=shipVZ=0;
     wheelImpulse*=Math.exp(-dt*4.7);if(Math.abs(wheelImpulse)<.02)wheelImpulse=0;

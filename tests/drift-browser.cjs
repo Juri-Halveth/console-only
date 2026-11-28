@@ -98,6 +98,65 @@ async function capture(page, label) {
   return result;
 }
 
+async function mobileFlightGestures(page) {
+  const session = await page.context().newCDPSession(page);
+  try {
+    const canvas = page.locator('#world');
+    await canvas.scrollIntoViewIfNeeded();
+    await canvas.focus();
+    const box = await canvas.boundingBox();
+    const x = Math.round(box.x + box.width / 2), y = Math.round(box.y + box.height / 2);
+    const point = (id, dx, dy = 0) => ({ id, x: x + dx, y: y + dy });
+    const touch = (type, ...touchPoints) => session.send('Input.dispatchTouchEvent', { type, touchPoints });
+    const camera = () => page.evaluate(() => window.__korridotProbe.spaceflight().camera);
+    const xyz = p => [p.x, p.y, p.z];
+    const results = {};
+
+    const start = await camera();
+    await touch('touchStart', point(1, -48));
+    await touch('touchEnd');
+    const tapped = await camera();
+    assert.deepEqual(xyz(tapped), xyz(start), 'a tap translated the view at the horizon');
+    await touch('touchStart', point(1, -48));
+    // A stationary long press covers multiple input and animation frames.
+    await page.waitForTimeout(450);
+    const held = await camera();
+    assert.deepEqual(xyz(held), xyz(start), 'a long press translated the view');
+    await touch('touchMove', point(1, 36, 30));
+    await page.waitForFunction(({yaw, pitch}) => {
+      const state = window.__korridotProbe.spaceflight().camera;
+      return Math.abs(state.yaw - yaw) > .02 && Math.abs(state.pitch - pitch) > .02;
+    }, start);
+    await touch('touchEnd');
+    const turned = await camera();
+    assert.deepEqual(xyz(turned), xyz(start), 'a swipe translated the view');
+    results.look = { position: xyz(start), afterTap: xyz(tapped), afterHold: xyz(held), afterSwipe: xyz(turned),
+      deltaYaw: turned.yaw - start.yaw, deltaPitch: turned.pitch - start.pitch };
+
+    for (const [gesture, sign] of [['spread', 1], ['pinch', -1]]) {
+      await page.keyboard.press('Home');
+      const before = await camera();
+      await touch('touchStart', point(1, -55), point(2, 55));
+      for (let i = 1; i <= 4; i++) {
+        const halfSpan = 55 + sign * i * 8;
+        await touch('touchMove', point(1, -halfSpan), point(2, halfSpan));
+      }
+      await page.waitForFunction(({ z, sign }) =>
+        sign * (window.__korridotProbe.spaceflight().camera.z - z) > .01, { z: before.z, sign });
+      await touch('touchEnd');
+      const after = await camera();
+      assert.equal(after.yaw, before.yaw);
+      assert.equal(after.pitch, before.pitch);
+      results[gesture] = { deltaZ: after.z - before.z, deltaYaw: after.yaw - before.yaw, deltaPitch: after.pitch - before.pitch };
+    }
+    results.viewportScale = await page.evaluate(() => window.visualViewport.scale);
+    assert.equal(results.viewportScale, 1, 'the browser zoomed the page during flight');
+    return results;
+  } finally {
+    await session.detach();
+  }
+}
+
 async function main() {
   await fs.mkdir(output, { recursive: true });
   const { url, server } = await startFlight();
@@ -171,6 +230,7 @@ async function main() {
         await page.keyboard.press('Home');
         await page.waitForFunction(() => window.__korridotProbe.snapshot().z === 0 && !window.__korridotProbe.spaceflight().interior);
       } else {
+        report.mobileGestures = await mobileFlightGestures(page);
         const research = new URL('?modell=doppelacht', url);
         await page.goto(research.href);
         await page.waitForFunction(() => window.__korridotProbe?.simulation().mode === 'doppelacht');
