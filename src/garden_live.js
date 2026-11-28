@@ -212,7 +212,7 @@
   function setupSpatialTools(){
     spatialConfig=simulationAPI.spatial.entryConfiguration();
     const optics=simulationAPI.spatialView;approach=optics.approach();
-    optics.distanceControls(canvas,{active:pointView,read:()=>materialView.distance,set:applyDistance,
+    optics.distanceControls(canvas,{active:pointView,read:()=>materialView.distance,set:applyDistance, touchGain, onZoomIn:addZoomWake,
       rotate:(dx,dy)=>{approach.stop();positionSpatial({yaw:yawOffset+dx*.008,pitch:clamp(pitchOffset+dy*.008,-Math.PI/2,Math.PI/2)});spatialTools.manual();drawScene();},
       tap:e=>{if(materialView.distance>4*optics.overviewDistance){applyDistance(optics.overviewDistance);return;}
         const rect=canvas.getBoundingClientRect(),px=e.clientX-rect.left,py=e.clientY-rect.top;let nearest=null,limit=12;
@@ -514,6 +514,33 @@
   let pointerStart = null;
   const touches = new Map();
   let pinchSpan = 0;
+  const touchGain = 0.5;
+  let wakeStrength = 0, wakePhase = 0;
+  function addZoomWake(amount) {
+    if (!reducedMotion && amount > 0) wakeStrength = Math.min(1, wakeStrength + amount);
+  }
+  function drawZoomWake() {
+    if (wakeStrength < .012) return;
+    // Strands travel outward in the peripheral field, leaving the flight target clear.
+    ctx.save();
+    ctx.translate(width / 2, height / 2);
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 38; i++) {
+      const angle = i * 2.39996323;
+      const t = (i * .618034 + wakePhase) % 1;
+      const radius = .31 + t * .48;
+      const tail = radius - (.018 + .16 * wakeStrength) * (.4 + t);
+      const x = Math.cos(angle) * width, y = Math.sin(angle) * height;
+      ctx.globalAlpha = .65 * wakeStrength * Math.sin(Math.PI * t);
+      ctx.strokeStyle = i % 3 ? '#89ebdb' : '#adbaff';
+      ctx.lineWidth = .7 + 1.4 * t;
+      ctx.beginPath();
+      ctx.moveTo(tail * x, tail * y);
+      ctx.lineTo(radius * x, radius * y);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
   let dragged = false;
   let view = null;
   let lastHover = null;
@@ -1509,6 +1536,7 @@
     if(interior)coords.textContent+=' · Innenraum · Schale '+interior.shell.toString()+' · Home zum Ausgang';
     timeLabel.textContent=slider.value+' / '+ordered.length;
     timeLabel.title=Number(slider.value)?ordered[Number(slider.value)-1].at:'';
+    drawZoomWake();
     captureRecordingFrame();
   }
   function redraw() { drawScene(); }
@@ -1585,8 +1613,14 @@
   };
   const releaseReverse=bindHold('reverseHold',value=>{reverseHeld=value;});
   const releaseBrake=bindHold('brakeHold',value=>{brakeHeld=value;});
-  document.getElementById('zoomIn').onclick=()=>{lens=clamp(lens*1.15,.55,1.9);drawScene();};
-  document.getElementById('zoomOut').onclick=()=>{lens=clamp(lens/1.15,.55,1.9);drawScene();};
+  function zoomLens(direction) {
+    const mobile=window.matchMedia('(pointer: coarse)').matches;
+    const next=clamp(lens*1.15**(direction*(mobile?touchGain:1)),.55,1.9);
+    if(mobile) addZoomWake(Math.log(next/lens)*6);
+    lens=next;drawScene();
+  }
+  document.getElementById('zoomIn').onclick=()=>zoomLens(1);
+  document.getElementById('zoomOut').onclick=()=>zoomLens(-1);
   document.getElementById('home').onclick=()=>{
     horizonFlight=false;
     interior=null;
@@ -1655,7 +1689,9 @@
     const delta=span-pinchSpan;
     pinchSpan=span;
     if(!delta)return;
-    const distance=delta*95/Math.max(1,Math.min(width,height));
+    const fraction=delta/Math.max(1,Math.min(width,height));
+    const distance=fraction*95*touchGain;
+    addZoomWake(fraction*5);
     if(btcFlight.active){
       btcFlight.orbitDistance=clamp(btcFlight.orbitDistance-distance,3,200);
       return;
@@ -1731,15 +1767,16 @@
     }
     if(pointerStart&&pointerStart.id===event.pointerId){
       const dx=p.x-pointerStart.x,dy=p.y-pointerStart.y;
+      const gain=event.pointerType==='touch'?touchGain:1;
       if(Math.hypot(dx,dy)>6)dragged=true;
       if(pointerStart.mode==='pilot') steerTo(p);
       else if(dragged && btcFlight.active){
-        btcFlight.orbitYaw=pointerStart.startBtcYaw-dx*.007;
-        btcFlight.orbitPitch=clamp(pointerStart.startBtcPitch+dy*.005,-1.27,1.27);
+        btcFlight.orbitYaw=pointerStart.startBtcYaw-dx*.007*gain;
+        btcFlight.orbitPitch=clamp(pointerStart.startBtcPitch+dy*.005*gain,-1.27,1.27);
       }
       else if(dragged){
-        targetYaw=pointerStart.startYaw-dx*.0032;
-        targetPitch=clamp(pointerStart.startPitch+dy*.0026,-1.48,1.48);
+        targetYaw=pointerStart.startYaw-dx*.0032*gain;
+        targetPitch=clamp(pointerStart.startPitch+dy*.0026*gain,-1.48,1.48);
       }
     }else{
       const hit=pick(p.x,p.y);
@@ -1795,7 +1832,7 @@
   window.addEventListener('resize',drawScene);
   document.addEventListener('visibilitychange',()=>{
     lastFrame=0;simulationLast=null;
-    if(document.hidden){thrustHeld=false;keys.clear();touches.clear();pointerStart=null;
+    if(document.hidden){wakeStrength=0;thrustHeld=false;keys.clear();touches.clear();pointerStart=null;
       releaseReverse();releaseBrake();}
   });
   function animate(time) {
@@ -1807,6 +1844,8 @@
     const dt=lastFrame?clamp((time-lastFrame)/1000,0,.05):0;
     lastFrame=time;
     if(document.hidden){requestAnimationFrame(animate);return;}
+    wakeStrength *= Math.exp(-4 * dt);
+    if (wakeStrength >= .012) wakePhase = (wakePhase + dt * .65) % 1;
     applyPinch();
     if((horizonFlight || interior) && !reducedMotion)driftSeconds+=dt;
     if(btcFlight.active){
