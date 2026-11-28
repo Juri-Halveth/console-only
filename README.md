@@ -3,7 +3,8 @@
 
 ## Materialintegration · 17.11.2026
 
-Die neue Standardansicht zeigt 960 bewegliche Materialzellen mit eigenen
+Die [öffentliche Startseite](https://juri-halveth.github.io/console-only/) öffnet die Flugschleuse zum Schwarzen Loch.
+Die [Materialansicht](https://juri-halveth.github.io/console-only/?modell=material) zeigt 960 bewegliche Materialzellen mit eigenen
 Positionen, Geschwindigkeiten, Orientierungen und Winkelgeschwindigkeiten.
 Nachbarkopplung erzeugt Kräfte und Drehmomente aus einem nematischen
 Paarpotential. Die ursprünglichen expliziten Kern-/Medium- und Speicherregeln

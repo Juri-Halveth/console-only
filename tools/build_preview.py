@@ -3,6 +3,7 @@
 The preview uses illustrative events only. It never reads .zero/ or inbox/.
 """
 import json
+from hashlib import sha256
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -10,6 +11,7 @@ OUT = ROOT / 'docs'
 OUT.mkdir(exist_ok=True)
 
 page = (ROOT / 'src/garden_live.html').read_text(encoding='utf-8')
+page = page.replace('<html lang="de">', '<html lang="de" data-default-entrance="horizon">', 1)
 page = page.replace('<title>Console Zero · Raumzeit</title>',
                     '<title>Console Only · interaktive Vorschau</title>')
 page = page.replace('Console Zero / Experiment 02', 'Console Only / öffentliche Vorschau')
@@ -81,8 +83,6 @@ intro = '''<section class="public-ready" aria-labelledby="what-is-korridot">
 page = page.replace('<div class="grid">', '<div id="korridot-demo" class="grid">', 1)
 page = page.replace('<section id="consoleWorkshop"', intro + '<section id="consoleWorkshop"', 1)
 
-(OUT / 'index.html').write_text(page, encoding='utf-8', newline='\n')
-
 def event(seq, kind, name, parent=None, text=None):
     row = {'seq': seq, 'kind': kind, 'name': name,
            'at': f'2026-11-13T17:{seq:02d}:00+00:00', 'hash': f'beispiel-g{seq}'}
@@ -135,13 +135,11 @@ for asset in ('airlock.css', 'airlock.js', 'drift_field.mjs', 'drift_art.mjs', '
 subprocess.run([sys.executable, '-B', str(ROOT / 'tools/gg24/build_track.py'), '--check', str(ROOT / 'src/gg24-funding.mjs')], check=True)
 shutil.copyfile(ROOT / 'src/gg24-funding.mjs', OUT / 'gg24-funding.mjs')
 shutil.copyfile(ROOT / 'src/cosmos_renderer.mjs', OUT / 'cosmos_renderer.mjs')
-print('docs/index.html und docs/preview.js aus lokalen Vorlagen erzeugt')
 
 # KORRIDOT_SPACEFLIGHT_V1 shared CPU/GPU optics.
 import shutil
 shutil.copyfile(ROOT / 'src/space_optics.mjs', OUT / 'space_optics.mjs')
 
-from hashlib import sha256
 solver_digest = sha256((ROOT / 'src/doppelacht.js').read_bytes()).hexdigest()
 expected = 'globalThis.HALVETH_D8_SOURCE = ' + json.dumps(solver_digest) + ';\n'
 if (ROOT / 'src/doppelacht-source.js').read_bytes() != expected.encode('utf8'):
@@ -150,3 +148,10 @@ if (ROOT / 'src/doppelacht-source.js').read_bytes() != expected.encode('utf8'):
 # Local module imports must also work in the self-contained synthetic preview.
 for module in ('field_physics.mjs', 'openspace_dna.mjs', 'btc_time_rail.mjs', 'horizon_space.mjs','simulation_models.mjs', 'particle-dynamics.js', 'reference-physics.js', 'models.js', 'material-engine.js', 'material-model.js', 'material-view.js','doppelacht-source.js','doppelacht.js','doppelacht-view.js'):
     shutil.copyfile(ROOT / 'src' / module, OUT / module)
+
+# Tie the landing page to the scripts it was built with, including for returning visitors.
+for name in ('airlock.js', 'preview.js'):
+    version = sha256((OUT / name).read_bytes()).hexdigest()[:16]
+    page = page.replace(f'src="./{name}"', f'src="./{name}?v={version}"')
+(OUT / 'index.html').write_text(page, encoding='utf-8', newline='\n')
+print('docs/index.html und docs/preview.js aus lokalen Vorlagen erzeugt')

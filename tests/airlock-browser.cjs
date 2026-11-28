@@ -107,9 +107,10 @@ async function main() {
       }
     }
 
-    await check('Tür, Text, freier Flug und Home', '', { viewport: { width: 1100, height: 750 } }, async page => {
+    await check('Material-Direktlink, Tür, Text, freier Flug und Home', '?modell=material', { viewport: { width: 1100, height: 750 } }, async page => {
       const gate = page.locator('#airlock');
       assert.equal(await gate.isVisible(), false);
+      assert.equal(await page.evaluate(() => window.__korridotProbe.simulation().mode), 'material');
       await page.locator('#horizon').click();
       await gate.waitFor();
       assert.equal(await gate.getAttribute('data-phase'), 'closed');
@@ -179,11 +180,12 @@ async function main() {
       await expectFlightFocus(page);
     });
 
-    await check('Mobiler Touch-Eintritt und Überspringen', '#horizon', {
+    await check('Startseite ohne Zusatz öffnet die Schleuse vor dem ersten Touch', '', {
       viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true, reducedMotion: 'reduce',
     }, async page => {
       const gate = page.locator('#airlock');
-      await gate.waitFor();
+      assert.equal(await gate.isVisible(), true, 'the plain Pages URL should open the gate on load');
+      assert.equal(await gate.getAttribute('data-phase'), 'closed');
       const width = await page.evaluate(() => window.innerWidth);
       assert.ok(width <= 390, 'the viewport must match a phone');
       await page.screenshot({ path: path.join(output, 'FLUGTOR_MOBIL.png') });
@@ -195,7 +197,7 @@ async function main() {
       return { viewportWidth: width, triggerBox };
     });
 
-    for (const [query, mode] of [['?spur=gg24', 'off'], ['?modell=doppelacht', 'doppelacht']]) {
+    for (const [query, mode] of [['?spur=gg24', 'off'], ['?modell=doppelacht', 'doppelacht'], ['#world', 'material']]) {
       await check('Forschungs-Direktlink ' + query, query, { reducedMotion: 'reduce' }, async page => {
         assert.equal(await page.locator('#airlock').isVisible(), false);
         await page.waitForFunction(expected => window.__korridotProbe.simulation().mode === expected, mode);

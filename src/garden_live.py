@@ -242,8 +242,9 @@ def serve(root, read, store, open_browser=True, *, flight_preview=False, port=0)
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
-            if self.path.split('?', 1)[0] == '/':
-                self.path = '/'
+            resource = self.path.partition('?')[0]
+            if resource == '/' or resource in assets:
+                self.path = resource
 
             if self.headers.get('Host') != f'127.0.0.1:{self.server.server_port}':
                 self.send_error(403)
