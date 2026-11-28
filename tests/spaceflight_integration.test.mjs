@@ -308,8 +308,7 @@ test('parallel fingers keep the view steady and the remaining finger resumes loo
     await touch(r, 'pointermove', 2, 370 + 15 * i, 180 + 8 * i);
     r.step();
   }
-  assert.equal(r.finite().camera.yaw, before.yaw);
-  assert.equal(r.finite().camera.pitch, before.pitch);
+  assert.deepEqual(r.finite().camera, before, 'a parallel two-finger move keeps the entire camera still');
   await touch(r, 'pointerup', 2, 430, 212);
   await touch(r, 'lostpointercapture', 2, 430, 212);
   await touch(r, 'pointermove', 1, 270, 212);
