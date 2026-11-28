@@ -1,0 +1,298 @@
+/* KORRIDOT pressure door. All surfaces use local gradients and moving parts. */
+dialog.k-airlock {
+  --wall: #282826;
+  --rubber: #100f0e;
+  --amber: #ffc377;
+  --bolthead: radial-gradient(circle at center, #262524 0 1px, #807668 1.5px, #55514b 2.3px, #111 3px, transparent 3.8px);
+  --brush: repeating-linear-gradient(178deg, transparent 0 2px, #e5dcc908 2.3px, transparent 3.3px 6px, #0000000b 6.5px, transparent 7.4px 10px);
+  --gasket: inset 0 0 0 1px #b3a48f88, inset 0 0 0 4px #282724, inset 0 0 0 6px #0d0f0f;
+  inset: 0;
+  position: fixed;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  margin: 0;
+  overflow: hidden;
+  border: 0;
+  color: #e9ddc8;
+  color-scheme: dark;
+  background:
+    radial-gradient(ellipse at 44% 1%, #c8a06c59, transparent 47%),
+    linear-gradient(90deg, #090b0cbf, transparent 21% 75%, #06080ab0),
+    repeating-linear-gradient(90deg, transparent 0 119px, #08090a 120px, #54504a 122px, transparent 124px 248px),
+    var(--brush), linear-gradient(159deg, #4e4b45, var(--wall) 45%, #15191b 82%);
+  font-family: 'Arial Narrow', 'Segoe UI', sans-serif;
+}
+.k-airlock:not([open]) { display: none; }
+.k-airlock::backdrop { background: #090b0c; }
+.k-airlock *, .k-airlock *::before, .k-airlock *::after { box-sizing: border-box; }
+/* The lintel casts a shadow over the wall. The floor catches the pilot lamp. */
+.k-airlock::before, .k-airlock::after { content: ''; position: absolute; inset-inline: 0; pointer-events: none; }
+.k-airlock::before {
+  top: 0;
+  height: 5%;
+  background:
+    linear-gradient(90deg, #141618, transparent 24% 62%, #1a1c1f),
+    linear-gradient(#15181b 0 47%, #706758 50% 54%, #222423 57% 83%, #080909 87%);
+  box-shadow: 0 .6vh 1.8vh #050506bd;
+}
+.k-airlock::after {
+  bottom: 0;
+  height: 12%;
+  background:
+    radial-gradient(ellipse at 80% 2%, #b1492c22, transparent 24%),
+    radial-gradient(ellipse at 43% -30%, #d3ac7555, transparent 52%),
+    repeating-linear-gradient(0deg, transparent 0 19px, #040709b3 20px, #aaa28f39 22px, transparent 23px 40px),
+    var(--brush), linear-gradient(#0a0c0c, #343333 28%, #161a1c);
+  box-shadow: inset 0 1px #898375, inset 0 5px 12px #000a;
+}
+
+.k-airlock .airlock-vault {
+  --notch: clamp(20px, 3.3vmin, 44px);
+  position: absolute;
+  z-index: 1;
+  top: 10%;
+  bottom: 11%;
+  left: 7%;
+  right: 23%;
+  overflow: hidden;
+  isolation: isolate;
+  border: clamp(5px, 1.15vmin, 14px) solid #393a35;
+  border-top-color: #776e5f;
+  border-bottom-color: #2e3130;
+  border-left-color: #625e53;
+  background: radial-gradient(ellipse at 50% 63%, #232224, #0c1013 54%, #040608 86%);
+  box-shadow: 0 1px #7e7568, 0 0 0 2px #111516, 0 0 0 5px #534e46, 0 0 0 7px #191a1a,
+    0 6px 22px #080a0bc4, inset 0 0 28px 9px #000;
+}
+.k-airlock .airlock-vault::before, .k-airlock .airlock-vault::after {
+  content: '';
+  position: absolute;
+  z-index: 4;
+  inset-block: 3.5%;
+  width: clamp(9px, 1vw, 20px);
+  pointer-events: none;
+  background:
+    var(--bolthead) center top / 9px 74px repeat-y,
+    linear-gradient(90deg, #090b0c, #5c5952 19%, #7a7267 28%, #57534b 38%, #282b2a 66%, #131617 86%, #9d9481);
+  box-shadow: 3px 0 7px #080909a8;
+}
+.k-airlock .airlock-vault::before { left: 0; }
+.k-airlock .airlock-vault::after { right: 0; transform: scaleX(-1); }
+
+.k-airlock .airlock-shutter {
+  position: absolute;
+  top: 1%;
+  bottom: 1%;
+  width: 50%;
+  z-index: 2;
+  overflow: hidden;
+  background:
+    linear-gradient(90deg, #141615b0 0%, transparent 5% 91%, #11121065),
+    var(--brush), linear-gradient(129deg, #998879 0%, #706a61 19%, #4b4c48 40%, #333838 70%, #515151 94%);
+  box-shadow: inset 0 0 0 2px #171a1b, inset 0 5px 2px #b9ab93, inset 0 -8px 5px #151a1c;
+  transition: transform 1.35s cubic-bezier(.56,.02,.18,1) .20s;
+}
+.k-airlock .airlock-shutter--left { left: 0; border-right: 3px solid #161817; }
+.k-airlock .airlock-shutter--right {
+  right: 0;
+  border-left: 3px solid #0b0d0d;
+  background:
+    linear-gradient(90deg, #1013128a 0%, transparent 9% 92%, #101517aa),
+    var(--brush), linear-gradient(215deg, #8c8373 0%, #686660 17%, #434947 48%, #353c3e 72%, #4a4d49);
+}
+/* Slotted panels under the cast armour and a narrow, polished sealing edge. */
+.k-airlock .airlock-shutter::before, .k-airlock .airlock-shutter::after {
+  content: ''; position: absolute; pointer-events: none;
+}
+.k-airlock .airlock-shutter::before {
+  inset: 7% 9% 8%;
+  background:
+    linear-gradient(90deg, #141819a6, transparent 8% 91%, #1317188f),
+    repeating-linear-gradient(0deg, #181b1c 0 1px, #2f3332 2px 6px, #62615a 7px, #363935 8px 10px);
+  box-shadow: 0 -2px 3px #181b1c, 0 1px 1px #c1b6a0, inset 0 0 20px 6px #111a;
+}
+.k-airlock .airlock-shutter::after {
+  top: 3%; bottom: 3%; width: 3%;
+  background: linear-gradient(90deg, #0b0e0e, #525655 23%, #c9c0b1 41%, #6b6a61 53%, #2d3130 76%, #0c0f0e);
+}
+.k-airlock .airlock-shutter--left::after { right: 0; }
+.k-airlock .airlock-shutter--right::after { left: 0; transform: scaleX(-1); }
+.k-airlock .airlock-armor {
+  --plate: polygon(0 var(--notch), var(--notch) 0, 100% 0, 100% 32%, 88% 39%, 88% 60%, 100% 67%, 100% 100%, var(--notch) 100%, 0 calc(100% - var(--notch)));
+  position: absolute;
+  inset: 9% 9% 9% 7%;
+  display: block;
+  filter: drop-shadow(1px 5px 2px #101416) drop-shadow(0 -1px 1px #e5d1aa85);
+}
+.k-airlock .airlock-armor::before, .k-airlock .airlock-armor::after {
+  content:''; position:absolute; clip-path:var(--plate);
+}
+.k-airlock .airlock-armor::before {
+  inset: 0;
+  background: linear-gradient(151deg, #c4b7a0, #827e72 16%, #635f55 33%, #454a49 54%, #131a1c 79%, #6b6a5d);
+}
+.k-airlock .airlock-armor::after {
+  inset: clamp(3px,.65vmin,8px);
+  background:
+    radial-gradient(ellipse at 31% 7%, #e1c7a22a, transparent 50%),
+    linear-gradient(106deg, transparent 0 35%, #e3c79a0b 36%, transparent 37% 72%, #171b1638),
+    var(--brush), linear-gradient(157deg, #80796a, #68675d 24%, #5d6058 44%, #4e554f 62%, #414844 88%, #50514a);
+  box-shadow: inset 0 1px 1px #b2a890, inset 0 -2px 2px #343834;
+}
+/* The small brass accretion-disc inlay identifies the destination on the door itself. */
+.k-airlock .airlock-shutter--left .airlock-ribs::before {
+  content:''; position:absolute; left:2%; bottom:480%;
+  width:clamp(38px,7vmin,87px); aspect-ratio:1.65; transform:skewX(11deg) rotate(-12deg);
+  background:
+    radial-gradient(ellipse 50% 10% at 50% 56%,transparent 60%,#6d6251 64%,#d4b17d 71%,#998467 81%,#484840 92%,transparent 100%),
+    radial-gradient(ellipse 21% 36% at 49% 52%,#454a44 54%,#766c56 65%,#b7a281 73%,#5e594c 83%,transparent 95%);
+  filter:drop-shadow(0 1px .4px #262b28);
+}
+.k-airlock .airlock-shutter--right .airlock-armor {
+  transform: scaleX(-1);
+  filter: drop-shadow(-1px 5px 2px #101416) drop-shadow(0 -1px 1px #e5d1aa6b);
+}
+/* Inset heel vents, exposed fasteners, and the removable seam lock. */
+.k-airlock .airlock-ribs {
+  position: absolute; z-index:1; left:15%; bottom:15%; width:45%; height:8%;
+  transform: skewX(-11deg);
+  background:
+    linear-gradient(0deg, #11161499, transparent 40% 88%, #1d211d9c),
+    repeating-linear-gradient(90deg, #51544b 0 4%, #302f29 4.5%, #0d1312 6% 11%, #6e6e60 12% 14%);
+  border: 2px solid #454941; border-top-color:#31362f; border-bottom-color:#8b8979;
+  box-shadow: inset 2px 2px 3px #0a0c0c, 0 -1px 1px #9a94858c;
+}
+.k-airlock .airlock-shutter--right .airlock-ribs { right:15%; left:auto; transform:skewX(11deg); }
+.k-airlock .airlock-bolts {
+  position:absolute; z-index:3; inset:14% 0 15% 12%;
+  background:var(--bolthead) left top / 8px 22% repeat-y;
+}
+.k-airlock .airlock-shutter--right .airlock-bolts { inset-inline:0 12%; transform:scaleX(-1); }
+.k-airlock .airlock-bolts::before, .k-airlock .airlock-bolts::after {
+  content:''; position:absolute; right:0; height:clamp(9px,1.7vmin,22px); width:15%;
+  border:1px solid #242722; border-right:0; border-radius:2px 0 0 2px;
+  background:linear-gradient(90deg,#3d3c34 0 5%,transparent 6% 12%,#242722 13% 17%,transparent 18% 67%,#171b1c 68% 73%,transparent 74%),
+    linear-gradient(#292b29,#a7a391 21%,#cac1a8 29%,#6d7168 47%,#383e3a 71%,#171a1b 92%);
+  box-shadow:0 3px 3px #141918c4; transform-origin:left center; transition:transform .19s ease-out;
+}
+.k-airlock .airlock-bolts::before { top:40%; }
+.k-airlock .airlock-bolts::after { bottom:40%; }
+.k-airlock:not([data-phase="closed"]) .airlock-bolts::before,
+.k-airlock:not([data-phase="closed"]) .airlock-bolts::after { transform:scaleX(.35); }
+.k-airlock .airlock-rail {
+  position:absolute; z-index:5; left:0; right:0; height:clamp(14px,3.2%,26px);
+  background:
+    var(--bolthead) 9px center / 67px 8px repeat-x,
+    linear-gradient(0deg, #0b0f10, #5d625b 20%, #333835 26%, #7b796c 35%, #98917e 46%, #737266 55%, #454844 77%, #161c1d 83%, #79786b 93%, #afb09a);
+  border-block:1px solid #1b1e1c;
+  box-shadow:0 3px 9px #0009;
+}
+.k-airlock .airlock-rail--top { top:0; }
+.k-airlock .airlock-rail--bottom { bottom:0; transform:scaleY(-1); }
+.k-airlock .airlock-rail--top::after {
+  content:''; position:absolute; top:50%; left:32%; right:32%; height:2px;
+  background:linear-gradient(90deg, transparent, #e4a559 11%, #ffe5ad 50%, #ca8c45 89%, transparent);
+  box-shadow:0 3px 9px #ffbc6b80;
+}
+.k-airlock:is([data-phase="opening"],[data-phase="typing"],[data-phase="holding"],[data-phase="erasing"],[data-phase="done"]) .airlock-shutter--left { transform: translateX(-104%); }
+.k-airlock:is([data-phase="opening"],[data-phase="typing"],[data-phase="holding"],[data-phase="erasing"],[data-phase="done"]) .airlock-shutter--right { transform: translateX(104%); }
+
+.k-airlock .airlock-console {
+  position:fixed; z-index:7; right:4.6%; top:46%;
+  width:clamp(94px,14vw,220px); min-height:clamp(147px,25vh,245px);
+  display:flex; flex-flow:column; gap:clamp(8px,1.35vh,16px); align-items:center; justify-content:center;
+  padding:clamp(15px,2vw,29px) 8px;
+  border:3px solid #222624; border-top-color:#918b7f; border-left-color:#79786d; border-radius:6px;
+  background:
+    var(--bolthead) 4px 5px / 9px 9px no-repeat, var(--bolthead) right 4px top 5px / 9px 9px no-repeat,
+    var(--bolthead) 4px calc(100% - 5px) / 9px 9px no-repeat, var(--bolthead) right 4px bottom 5px / 9px 9px no-repeat,
+    var(--brush), linear-gradient(141deg,#68695f,#4b504a 52%,#373e38);
+  box-shadow:var(--gasket), 2px 6px 0 #141a17, 4px 12px 15px #05080892;
+}
+.k-airlock .airlock-label {
+  order:3; display:block; width:100%; text-align:center;
+  color:#f5e6ca; letter-spacing:.08em; font:700 clamp(9px,.85vw,13px)/1.2 'Arial Narrow','Segoe UI',sans-serif;
+  text-transform:uppercase; text-shadow:0 1px 1px #000;
+}
+.k-airlock button.airlock-trigger {
+  order:2; flex:none; position:relative;
+  width:clamp(54px,6.3vw,98px); height:auto; aspect-ratio:1; min-height:0;
+  margin:3px 0; padding:0; border:clamp(3px,.43vw,7px) solid #282424; border-radius:50%;
+  color:#ffdfcb; touch-action:manipulation;
+  background:
+    radial-gradient(ellipse at 36% 22%, #ffe7dcd6 0%, #ffb1a18a 4%, transparent 17%),
+    radial-gradient(ellipse at 26% 22%, #ff7969, #ed3c31 30%, #cc241e 54%, #951515 73%,#5a1110 87%,#301313);
+  box-shadow:inset 0 1px 1px #ffb8ab,inset 0 -4px 3px #620905,0 0 0 1px #9c8e7f,0 0 0 4px #111817,
+    0 0 0 6px #777971,0 0 0 7px #343a34,2px 5px 5px 7px #111a16ab,0 0 20px 1px #f23e1c2e;
+  transition: filter .15s ease-out, transform .1s ease-out;
+}
+.k-airlock button.airlock-trigger:hover:not(:disabled) { filter:brightness(1.13); outline:0; }
+.k-airlock button.airlock-trigger:focus-visible { outline:3px solid #ffe4a9; outline-offset:10px; }
+.k-airlock button.airlock-trigger:active:not(:disabled) { transform:translateY(2px); filter:brightness(.93); }
+.k-airlock button.airlock-trigger:disabled { opacity:.8; cursor:default; }
+.k-airlock .airlock-lamp {
+  order:1; width:clamp(25px,3vw,44px); height:6px; border-radius:2px; border:1px solid #292b22;
+  background:repeating-linear-gradient(90deg,#efb572 0 2px,#b27137 3px 4px);
+  box-shadow:inset 0 1px 1px #ffe2ae,0 0 0 2px #292d28,0 0 8px #f493394d;
+}
+.k-airlock .airlock-terminal {
+  position:absolute; inset:0; display:grid; grid-template-columns:minmax(0,1fr); place-items:center; z-index:0;
+  padding:clamp(14px,4vw,65px);
+  background:
+    repeating-linear-gradient(0deg,#9abdc309 0 1px,transparent 1px 4px),
+    radial-gradient(ellipse at 64% 100%,#3f3a307a,transparent 53%),
+    radial-gradient(ellipse at 49% 53%,#263030,#142025 48%,#0a1013 75%,#04070a);
+  box-shadow:inset 0 0 36px 9px #030505eb;
+}
+.k-airlock .airlock-message {
+  margin:0; inline-size:min(26ch,100%); min-height:6.9em; text-align:start; overflow-wrap:anywhere;
+  color:#ffe0a0; text-shadow:0 0 14px #ffad5466;
+  font:600 clamp(18px,2.4vw,38px)/1.38 'Cascadia Mono','Consolas','Liberation Mono',monospace;
+  letter-spacing:.025em; white-space:pre-wrap;
+}
+.k-airlock .airlock-message:not(:empty)::after {
+  content:''; display:inline-block; width:.52em; height:.12em; margin-left:.12em;
+  vertical-align:baseline; background:#ffc47e;
+}
+.k-airlock .airlock-skip {
+  position:fixed; z-index:8; right:4.6%; bottom:max(3.2%,env(safe-area-inset-bottom));
+  border:1px solid #8b8c7f88; border-radius:3px; padding:7px 11px;
+  color:#e9e7db; background:#202624e8; font:600 12px/1.35 'Segoe UI',sans-serif;
+}
+.k-airlock .airlock-skip:hover { background:#39403c; }
+.k-airlock .airlock-skip:focus-visible { outline:2px solid var(--amber); outline-offset:3px; }
+.k-airlock .airlock-skip[hidden] { display:none; }
+.k-airlock .airlock-reader {
+  position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap;
+}
+
+@media(max-width:650px) and (min-aspect-ratio:2/3) {
+  .k-airlock .airlock-vault { left:4%; right:23%; }
+  .k-airlock .airlock-console { right:2.5%; width:17%; min-width:73px; min-height:118px; }
+}
+@media(max-aspect-ratio:2/3) {
+  .k-airlock .airlock-vault { left:5%; right:5%; top:8%; bottom:25%; }
+  .k-airlock .airlock-console {
+    left:50%; right:auto; top:auto; bottom:8%; transform:translateX(-50%);
+    width:clamp(185px,52vw,275px); height:12%; min-height:68px;
+    display:grid; grid-template-columns:1fr 1.1fr; grid-template-rows:1fr 1fr;
+    column-gap:8px; row-gap:0; place-items:center; padding:10px 14px;
+  }
+  .k-airlock button.airlock-trigger { grid-column:1; grid-row:1/3; width:clamp(43px,6vh,60px); margin:0; }
+  .k-airlock .airlock-lamp { grid-column:2; grid-row:1; align-self:end; margin-bottom:4px; }
+  .k-airlock .airlock-label { grid-column:2; grid-row:2; align-self:start; padding-top:4px; line-height:1.3; }
+  .k-airlock .airlock-skip { right:5%; bottom:max(1.1%,env(safe-area-inset-bottom)); }
+  .k-airlock .airlock-message {font-size:clamp(17px,5vw,29px);}
+}
+@media(max-height:450px) and (orientation:landscape) {
+  .k-airlock .airlock-vault { top:8%; bottom:10%; }
+  .k-airlock .airlock-console { top:31%; min-height:94px; padding:13px 6px; gap:5px; }
+  .k-airlock button.airlock-trigger { width:44px; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .k-airlock .airlock-shutter, .k-airlock button.airlock-trigger,
+  .k-airlock .airlock-bolts::before, .k-airlock .airlock-bolts::after { transition:none; }
+}

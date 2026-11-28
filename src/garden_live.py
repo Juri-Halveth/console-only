@@ -226,11 +226,20 @@ def state(root, read, store):
             'jobHead': jobs[-1]['hash'] if jobs else ZERO}
 
 
-def serve(root, read, store, open_browser=True):
-    state(root, read, store)
-    page = (Path(__file__).parent / 'garden_live.html').read_bytes()
-    script = (Path(__file__).parent / 'garden_live.js').read_bytes()
-    static_model_paths = {'/'+name: Path(__file__).parent/name for name in ('gg24-funding.mjs','horizon_space.mjs','simulation_models.mjs','particle-dynamics.js','reference-physics.js','models.js','material-engine.js','material-model.js','material-view.js','doppelacht-source.js','doppelacht.js','doppelacht-view.js')}
+def serve(root, read, store, open_browser=True, *, flight_preview=False, port=0):
+    if not flight_preview:
+        state(root, read, store)
+    asset_dir = root / 'docs' if flight_preview else Path(__file__).parent
+    page = (asset_dir / ('index.html' if flight_preview else 'garden_live.html')).read_bytes()
+    main_script = 'preview.js' if flight_preview else 'garden_live.js'
+    assets = {f'/{name}': asset_dir / name for name in (
+        main_script, 'airlock.css', 'airlock.js', 'field_physics.mjs', 'openspace_dna.mjs',
+        'drift_field.mjs', 'drift_art.mjs', 'drift_celestial.mjs',
+        'btc_time_rail.mjs', 'cosmos_renderer.mjs', 'space_optics.mjs', 'gg24-funding.mjs',
+        'horizon_space.mjs', 'simulation_models.mjs', 'particle-dynamics.js', 'reference-physics.js',
+        'models.js', 'material-engine.js', 'material-model.js', 'material-view.js',
+        'doppelacht-source.js', 'doppelacht.js', 'doppelacht-view.js')}
+
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             if self.path.split('?', 1)[0] == '/':
@@ -239,27 +248,24 @@ def serve(root, read, store, open_browser=True):
             if self.headers.get('Host') != f'127.0.0.1:{self.server.server_port}':
                 self.send_error(403)
                 return
-            if self.path not in ('/', *static_model_paths, '/garden_live.js', '/field_physics.mjs', '/openspace_dna.mjs', '/btc_time_rail.mjs', '/cosmos_renderer.mjs', '/space_optics.mjs', '/state'):
+            live_state = self.path == '/state' and not flight_preview
+            if self.path != '/' and not live_state and self.path not in assets:
                 self.send_error(404)
                 return
             try:
-                content = (static_model_paths[self.path].read_bytes() if self.path in static_model_paths else page if self.path == '/' else script if self.path == '/garden_live.js'
-                           else (Path(__file__).parent / 'field_physics.mjs').read_bytes()
-                           if self.path == '/field_physics.mjs' else
-                           (Path(__file__).parent / 'openspace_dna.mjs').read_bytes()
-                           if self.path == '/openspace_dna.mjs' else
-                           (Path(__file__).parent / 'btc_time_rail.mjs').read_bytes()
-                           if self.path == '/btc_time_rail.mjs' else
-                           (Path(__file__).parent / 'cosmos_renderer.mjs').read_bytes()
-                           if self.path == '/cosmos_renderer.mjs' else
-                           (Path(__file__).parent / 'space_optics.mjs').read_bytes()
-                           if self.path == '/space_optics.mjs' else packed(state(root, read, store)))
+                if live_state:
+                    content = packed(state(root, read, store))
+                elif self.path == '/':
+                    content = page
+                else:
+                    content = assets[self.path].read_bytes()
             except (ValueError, OSError, json.JSONDecodeError) as exc:
                 content = packed({'error': str(exc)})
                 self.send_response(409)
             else:
                 self.send_response(200)
             self.send_header('Content-Type', 'application/json; charset=utf-8' if self.path == '/state'
+                             else 'text/css; charset=utf-8' if self.path.endswith('.css')
                              else 'text/javascript; charset=utf-8' if self.path.endswith(('.js', '.mjs'))
                              else 'text/html; charset=utf-8')
             self.send_header('Content-Length', str(len(content)))
@@ -273,9 +279,13 @@ def serve(root, read, store, open_browser=True):
         def log_message(self, format, *args):
             return
 
-    server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+    server = ThreadingHTTPServer(('127.0.0.1', port), Handler)
     url = f'http://127.0.0.1:{server.server_port}/'
-    print(f'GARTEN LIVE: {url} · lokale Zeitspur · Strg+C stoppt', flush=True)
+    if flight_preview:
+        url += '#horizon'
+        print(f'KORRIDOT FLUGTOR: {url} · Strg+C stoppt', flush=True)
+    else:
+        print(f'GARTEN LIVE: {url} · lokale Zeitspur · Strg+C stoppt', flush=True)
     if open_browser and os.environ.get('CONSOLE_ZERO_NO_BROWSER') != '1':
         webbrowser.open(url)
     try:

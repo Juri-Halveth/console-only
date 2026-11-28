@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import random
+import subprocess
 import sys
 import webbrowser
 
@@ -349,6 +350,10 @@ def main(argv=None, root=None):
     p = sub.add_parser('cancel'); p.add_argument('job_id')
     sub.add_parser('jobs')
     sub.add_parser('live')
+    flugtor = sub.add_parser('flugtor', help='Flugschleuse mit der mitgelieferten KORRIDOT-Demo öffnen')
+    flight_options = flugtor.add_mutually_exclusive_group()
+    flight_options.add_argument('--port', type=int, default=0, help='Lokaler Port (0 wählt einen freien Port)')
+    flight_options.add_argument('--pruefen', action='store_true', help='Flugmodule und optische Gegenproben lokal prüfen')
     sub.add_parser('status'); sub.add_parser('verify'); sub.add_parser('render'); sub.add_parser('open')
     args = parser.parse_args(argv)
     root = root or Path(__file__).resolve().parents[1]
@@ -371,9 +376,21 @@ def main(argv=None, root=None):
         elif args.action == 'jobs':
             from garden_jobs import status_jobs
             status_jobs(root, store)
-        elif args.action == 'live':
+        elif args.action in ('live', 'flugtor'):
+            if args.action == 'flugtor' and args.pruefen:
+                for asset in ('airlock.css', 'airlock.js', 'drift_field.mjs', 'drift_art.mjs',
+                              'drift_celestial.mjs', 'space_optics.mjs', 'horizon_space.mjs'):
+                    if (root/'src'/asset).read_bytes() != (root/'docs'/asset).read_bytes():
+                        raise ValueError(f'{asset}: Vorschau weicht von der Quelle ab')
+                print('Sieben Flugmodule stimmen bytegenau mit der Vorschau überein.', flush=True)
+                return subprocess.run(['node', '--test', 'tests/space_optics.test.mjs',
+                                       'tests/horizon_space.test.mjs', 'tests/drift_field.test.mjs'],
+                                      cwd=root).returncode
             from garden_live import serve
-            serve(root, read, store)
+            port = getattr(args, 'port', 0)
+            if not 0 <= port <= 65535:
+                parser.error('Port muss zwischen 0 und 65535 liegen')
+            serve(root, read, store, flight_preview=args.action == 'flugtor', port=port)
         elif args.action == 'status': status(root)
         elif args.action == 'verify':
             items = read(root)

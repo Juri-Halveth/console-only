@@ -12,6 +12,13 @@
   const focusToggle = document.getElementById('focusToggle');
   let cosmosRenderer = null, cosmosModule = null, spaceOptics = null;
   let horizonSpace=null, interior=null;
+  let horizonFlight=false, driftSeconds=0, driftLoad=null, driftField=null, paintDrift=null, driftImages=[];
+  function prepareDrift(){
+    if(!driftLoad)driftLoad=import('./drift_field.mjs').then(module=>{
+      driftField=module;
+      paintDrift=module.createDriftPainter(document);
+    }).catch(error=>console.warn('Flugobjekte: '+error.message));
+  }
   let cosmosEnabled = true, cosmosError = '', evidenceVisible = false;
   let opticalBeta = 0, opticalState = {beta:0,axis:[0,0,1]};
   let shipVZ = 0, fallbackFar = null, fallbackLocal = null;
@@ -1458,6 +1465,15 @@
     const drawable=[];
 
     if(!usingCosmos&&!viewingPoint)drawStars();
+    driftImages=[];
+    if((horizonFlight || interior) && !viewingPoint && !btcFlight.active && spaceOptics){
+      prepareDrift();
+      if(driftField){
+        const objects=driftField.driftObjects(interior?.center || horizonCenter(),driftSeconds);
+        driftImages=driftField.projectDrift(objects,{camera:view,width,height,zoom:lens,optics:opticalState});
+        paintDrift(ctx,driftImages);
+      }
+    }
     if(evidenceVisible)drawSimulationWithPlanet();else drawSimulation();
     if(!isMaterialMode()||evidenceVisible)drawEvidenceRoute();
     if(evidenceVisible){
@@ -1570,18 +1586,29 @@
   document.getElementById('zoomIn').onclick=()=>{lens=clamp(lens*1.15,.55,1.9);drawScene();};
   document.getElementById('zoomOut').onclick=()=>{lens=clamp(lens/1.15,.55,1.9);drawScene();};
   document.getElementById('home').onclick=()=>{
+    horizonFlight=false;
     interior=null;
     motion=false;updateMotionButton();cameraZ=0;targetZ=null;
     shipX=shipY=shipVX=shipVY=shipVZ=flightSpeed=wheelImpulse=opticalBeta=0;
     yawOffset=pitchOffset=targetYaw=targetPitch=roll=0;drawScene();
   };
-  document.getElementById('horizon').onclick=()=>{
+  const horizonButton=document.getElementById('horizon');
+  function enterHorizonFlight(){
+    horizonFlight=true;
+    prepareDrift();
     interior=null;
     if(btcFlight.active)stopBitcoinFlight();
+    if(simulationMode==='doppelacht'){
+      approach?.stop();delete materialView.distance;materialView.followId=null;followOrigin=null;
+      spatialTools?.meter(undefined);
+    }
     routeAutopilot=false;motion=false;updateMotionButton();targetZ=horizonCenter()[2]-22;
     selected=CORE;showDetail();drawScene();
+    canvas.scrollIntoView?.({block:'center',behavior:'instant'});
     canvas.focus({preventScroll:true});
-  };
+  }
+  horizonButton.onclick=enterHorizonFlight;
+  if(typeof bindHorizonAirlock==='function')bindHorizonAirlock(horizonButton,enterHorizonFlight);
   const warpToggle=document.getElementById('warpToggle');
   warpToggle.onclick=()=>{
     deformation=!deformation;warpToggle.setAttribute('aria-pressed',String(deformation));
@@ -1681,6 +1708,7 @@
     else if(key==='p'&&btcFlight.active){btcFlight.playing=!btcFlight.playing;}
     else if(key==='n'){observer.visible=!observer.visible;}
     else if(key==='Home'){if(btcFlight.active)stopBitcoinFlight();
+      horizonFlight=false;
       interior=null;
       cameraZ=0;shipX=shipY=shipVX=shipVY=shipVZ=flightSpeed=wheelImpulse=opticalBeta=0;
       yawOffset=pitchOffset=targetYaw=targetPitch=roll=0;targetZ=null;motion=false;routeAutopilot=false;
@@ -1714,6 +1742,7 @@
     const dt=lastFrame?clamp((time-lastFrame)/1000,0,.05):0;
     lastFrame=time;
     if(document.hidden){requestAnimationFrame(animate);return;}
+    if((horizonFlight || interior) && !reducedMotion)driftSeconds+=dt;
     if(btcFlight.active){
       const yr=(keys.has('ArrowRight')?1:0)-(keys.has('ArrowLeft')?1:0);
       const pr=(keys.has('ArrowUp')?1:0)-(keys.has('ArrowDown')?1:0);
@@ -1791,6 +1820,7 @@
   requestAnimationFrame(animate);
   // A read-only geometry probe for local reproducible interaction tests.
   window.__korridotProbe=Object.freeze({
+    drift:()=>driftImages.map(image=>({...image})),
     redraw:()=>drawScene(),
     simulation:()=>({mode:simulationMode,playing:simulationPlaying,debt:simulationDebt,state:simulationState(),diagnostics:simulationModel?.diagnostics()||null}),
     material:()=>({view:{...materialView},observations:materialObservations.map(p=>({...p})),physicalDomain:simulationMode==='doppelacht'?'3D free material, 3D observation camera':'2D material plane, 3D observation camera',physicalScale:materialScale}),

@@ -185,6 +185,14 @@ und geprüft sind.
 Der Code dieses Repositories steht unter [MIT](LICENSE). Externe Projekte,
 auf die Dokumentation oder Portale verweisen, behalten ihre eigenen Rechte.
 
+## Flugschleuse zum Schwarzen Loch
+
+Mit `bash garden flugtor --pruefen` vergleichst du sieben Flugmodule byteweise mit der gebauten Vorschau und führst die lokalen Node-Tests für Flugobjekte, Horizont und Linsenoptik aus. Im installierten HALVETH-Starter heißen die beiden Aufrufe `halveth flugtor` und `halveth flugtor --pruefen`.
+
+Die Schleuse zum Schwarzen Loch öffnest du in Bash mit `./garden flugtor`. Das startet die mitgelieferte Demo direkt vor dem roten Taster und öffnet sie im Browser. Nach der Warnung übernehmen W/S den Schub, A/D die seitliche Bewegung und die Pfeiltasten den Blick. Auf dem Touchscreen gedrückt ziehen. Mit `Home` kommst du zum Eingang des Flugraums zurück. In der bestehenden Ansicht führt „Zum Schwarzen Loch“ zur selben Schleuse.
+
+Im Anflug schweben zwei Sonnen, drei unterschiedliche Planeten, ein Burger und ein Astronaut. Die Modelle besitzen feste Identitäten und zeitabhängige Positionen relativ zum Horizont. Die Oberflächen sind prozedural gezeichnet. Der Flugraum projiziert sie mit derselben entfernungsabhängigen Linse wie die Sterne. Für die kleinen ausgedehnten Motive schätzt er Streckung und Spiegelung aus benachbarten Strahlen. Der sichtbare Radius ist gestalterisch auf sieben Prozent der kürzeren Bildkante begrenzt.
+
 ## Doppelacht im Flugraum
 
 Die [veröffentlichte Doppelacht-Szene](https://juri-halveth.github.io/console-only/?modell=doppelacht) öffnet mit der Abfrage `?modell=doppelacht` direkt den 3D-Flugraum. Unter **Mehr** stehen vier Kameras, Zellverfolgung, Kopplung, JSON und 4K bereit. [Modell und Prüftoleranzen](DOPPELACHT.md).
