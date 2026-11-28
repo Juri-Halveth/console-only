@@ -249,6 +249,78 @@ test('S reverses free flight, and X brakes actual velocity',async()=>{
   r.unchanged();
 });
 
+function touch(r, type, id, x, y) {
+  return r.emit('world', type, {
+    type, pointerType:'touch', pointerId:id, button:0, clientX:x, clientY:y
+  });
+}
+
+test('one finger can tap, hold and look around without leaving its position', async () => {
+  const r = await runtime();
+  const camera = () => r.probe.spaceflight().camera;
+  const position = () => [camera().x, camera().y, camera().z];
+  const origin = position();
+
+  await touch(r, 'pointerdown', 1, 160, 140);
+  r.step();
+  await touch(r, 'pointerup', 1, 160, 140);
+  r.advance(.2);
+  assert.deepEqual(position(), origin, 'tap moved the camera');
+
+  await touch(r, 'pointerdown', 2, 210, 160);
+  r.advance(.65);
+  assert.deepEqual(position(), origin, 'holding one finger added thrust');
+  const before = camera();
+  await touch(r, 'pointermove', 2, 320, 225);
+  r.advance(.4);
+  assert.ok(Math.abs(camera().yaw - before.yaw) > .02, 'horizontal swipe must turn the camera');
+  assert.ok(Math.abs(camera().pitch - before.pitch) > .02, 'vertical swipe must tilt the camera');
+  await touch(r, 'pointerup', 2, 320, 225);
+  r.advance(.3);
+  assert.deepEqual(position(), origin, 'swiping or lifting one finger moved the camera');
+});
+
+for (const [gesture, sign] of [['spread', 1], ['pinch', -1]]) {
+  test(`two fingers ${gesture} to fly ${sign > 0 ? 'forward' : 'backward'} along the view`, async () => {
+    const r = await runtime();
+    const before = r.finite().camera;
+    await touch(r, 'pointerdown', 1, 420, 250);
+    await touch(r, 'pointerdown', 2, 620, 250);
+    for (let i = 1; i <= 6; i++) {
+      await touch(r, 'pointermove', 1, 420 - sign * 10 * i, 250);
+      await touch(r, 'pointermove', 2, 620 + sign * 10 * i, 250);
+      r.step();
+    }
+    r.advance(.15);
+    const after = r.finite().camera;
+    assert.ok(sign * (after.z - before.z) > .01, `${gesture} must translate in the expected direction`);
+    for (const field of ['x', 'y', 'yaw', 'pitch']) assert.equal(after[field], before[field], field);
+  });
+}
+
+test('parallel fingers keep the view steady and the remaining finger resumes look at its current position', async () => {
+  const r = await runtime();
+  const before = r.finite().camera;
+  await touch(r, 'pointerdown', 1, 210, 180);
+  await touch(r, 'pointerdown', 2, 370, 180);
+  for (let i = 1; i <= 4; i++) {
+    await touch(r, 'pointermove', 1, 210 + 15 * i, 180 + 8 * i);
+    await touch(r, 'pointermove', 2, 370 + 15 * i, 180 + 8 * i);
+    r.step();
+  }
+  assert.deepEqual(r.finite().camera, before, 'a parallel two-finger move keeps the entire camera still');
+  await touch(r, 'pointerup', 2, 430, 212);
+  await touch(r, 'lostpointercapture', 2, 430, 212);
+  await touch(r, 'pointermove', 1, 270, 212);
+  r.advance(.3);
+  assert.equal(r.finite().camera.yaw, before.yaw, 'remaining finger retained a stale horizontal anchor');
+  assert.equal(r.finite().camera.pitch, before.pitch, 'remaining finger retained a stale vertical anchor');
+  await touch(r, 'pointermove', 1, 215, 175);
+  r.advance(.3);
+  assert.ok(Math.abs(r.finite().camera.yaw - before.yaw) > .02, 'remaining finger should look again');
+  assert.ok(Math.abs(r.finite().camera.pitch - before.pitch) > .02);
+});
+
 test('hidden page releases held input before resuming',async()=>{
   const r=await runtime();r.key('w');r.advance(2);
   assert.ok(r.probe.snapshot().speed>1);
