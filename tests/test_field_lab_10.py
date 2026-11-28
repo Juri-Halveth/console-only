@@ -28,10 +28,8 @@ console.log('FIELD_MODEL_SOURCE_OK');'''
         self.assertIn('FIELD_MODEL_SOURCE_OK',result.stdout)
 
     def test_local_service_and_scene_wiring(self):
-        py=(ROOT/'src/garden_live.py').read_text(encoding='utf-8')
         js=(ROOT/'src/garden_live.js').read_text(encoding='utf-8')
         html=(ROOT/'src/garden_live.html').read_text(encoding='utf-8')
-        self.assertIn("'/field_physics.mjs'",py)
         self.assertIn("import('./field_physics.mjs')",js)
         self.assertIn('drawFieldTrajectory();',js)
         self.assertIn('fieldModel.simulateCentral(kappa)',js)

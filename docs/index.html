@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'none'; img-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'none'; img-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>KORRIDOT | Begehbare Software-Ereignisse · HALVETH</title>
 <style>
 :root{color-scheme:dark;font-family:Inter,system-ui,Segoe UI,sans-serif;background:#020712;color:#e6f9f4;--mint:#82f5da;--line:#235366}
@@ -90,6 +90,7 @@ h3{font-size:22px;margin:9px 0 13px;overflow-wrap:anywhere}
 @media(max-width:650px){.public-ready .public-cta a{flex:1 1 160px;justify-content:center}.public-ready{padding:15px}}
 
 </style>
+<link rel="stylesheet" href="./airlock.css">
 <meta name="description" content="KORRIDOT macht aufgezeichnete Software-Versuche räumlich erkundbar. Steuere durch eine interaktive 3D-Demo mit synthetischen Daten, Zeitspur und Quellcode.">
 <link rel="canonical" href="https://juri-halveth.github.io/console-only/">
 <meta property="og:type" content="website">
@@ -154,4 +155,20 @@ h3{font-size:22px;margin:9px 0 13px;overflow-wrap:anywhere}
 <p class="lead">Diese Seite startet keine Befehle und verbindet sich mit keinem Dienst. Für deine eigenen Daten: <code>./garden live</code> im geklonten Projekt starten.</p>
 <div class="legend"><span>Keim &amp; Äste</span><span>Beschreibung</span><span>echter Konsolenlauf</span><span>Portal</span></div><p class="micro" id="heads">DEMO · SYNTHETISCHE DATEN · KEINE LOKALEN DATEIEN</p>
 </section><noscript>Diese Ansicht benötigt JavaScript. Öffne die URL, die ./garden live ausgibt, in einem Browser mit aktivem JavaScript.</noscript>
-</div><script src="./preview.js"></script></body></html>
+</div>
+<dialog id="airlock" class="k-airlock" data-phase="closed" aria-label="KORRIDOT · Schleuse zum Schwarzen Loch">
+  <div class="airlock-vault" aria-hidden="true">
+    <div class="airlock-terminal"><p class="airlock-message"></p></div>
+    <div class="airlock-shutter airlock-shutter--left"><i class="airlock-armor"></i><i class="airlock-ribs"></i><i class="airlock-bolts"></i></div>
+    <div class="airlock-shutter airlock-shutter--right"><i class="airlock-armor"></i><i class="airlock-ribs"></i><i class="airlock-bolts"></i></div>
+    <div class="airlock-rail airlock-rail--top"></div><div class="airlock-rail airlock-rail--bottom"></div>
+  </div>
+  <div class="airlock-console">
+    <span class="airlock-lamp" aria-hidden="true"></span>
+    <button class="airlock-trigger" type="button" aria-labelledby="airlock-label" autofocus></button>
+    <span id="airlock-label" class="airlock-label">Schleuse öffnen</span>
+  </div>
+  <span class="airlock-reader" role="status"></span>
+  <button class="airlock-skip" type="button" hidden>Direkt zum Flug</button>
+</dialog>
+<script src="./airlock.js"></script><script src="./preview.js"></script></body></html>

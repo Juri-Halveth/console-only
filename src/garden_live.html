@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Console Zero · Raumzeit</title>
 <style>
 :root{color-scheme:dark;font-family:Inter,system-ui,Segoe UI,sans-serif;background:#020712;color:#e6f9f4;--mint:#82f5da;--line:#235366}
@@ -76,6 +76,7 @@ h3{font-size:22px;margin:9px 0 13px;overflow-wrap:anywhere}
 [hidden]{display:none!important}.shell{padding:12px clamp(12px,2.6vw,46px) 30px}.top{margin-bottom:12px;gap:8px}.top h1{font-size:clamp(20px,2.5vw,30px);letter-spacing:-.04em;margin:0}.top .micro{letter-spacing:.05em}.grid{display:block}.stage{border-radius:18px}#world{height:calc(100svh - 205px);min-height:430px;max-height:860px}.watch-bar{padding:9px 0 5px}#watchStatus{margin:0 0 8px;color:#c4e8f5;font:12px/1.5 ui-monospace,monospace}.watch-actions{display:flex;gap:8px;flex-wrap:wrap}.watch-actions button{min-height:44px}.watch-actions button:first-child{background:#82e6d0;color:#05251f;border-color:#b6fff1}#recordStatus{color:#a8c8d4;font:11px/1.5 ui-monospace,monospace;margin:7px 0 0}.workshop-head{display:flex;gap:12px;align-items:center;justify-content:space-between;margin:5px 0 15px}.workshop-head h2{margin:0}.workshop-group{margin:18px 0;padding-top:16px;border-top:1px solid #2e586a}#consoleWorkshop{margin-top:16px;padding:18px;border:1px solid #2e586a;border-radius:18px;background:#071c2a}.controls,.pilot-pad{position:static;max-width:none;justify-content:flex-start;margin:10px 0}.controls button,.pilot-pad button{font-size:12px;min-height:42px}.side{max-height:none;overflow:visible;padding:12px;border-radius:12px}.telemetry{align-items:flex-start;text-align:left;margin-bottom:12px}.flight{display:none}.coords{top:auto;bottom:14px}.axis{font-size:10px}.outside{display:none}.flight-focus .watch-bar{padding:8px 14px}.flight-focus #consoleWorkshop{margin:12px}.flight-focus #world{height:calc(100svh - 125px)}
 @media(max-width:620px){.shell{padding:10px}.top{display:block}.top h1{margin:5px 0}.top .micro{font-size:9px}#world{height:calc(100svh - 260px);min-height:360px;max-height:660px}.watch-actions{display:grid;grid-template-columns:1fr 1fr;gap:6px}.watch-actions button{padding:8px 6px;font-size:12px}.coords{top:auto;bottom:10px;font-size:8px;left:10px;right:10px}.axis{font-size:9px}.controls{left:auto;right:auto}.pilot-pad{max-width:none}.workshop-head{align-items:flex-start}#consoleWorkshop{padding:12px}.status{white-space:normal}.time{padding:12px}}
 </style>
+<link rel="stylesheet" href="./airlock.css">
 </head>
 <body><div class="shell" data-motion-scene>
 <header class="top"><div class="kicker">HALVETH / KORRIDOT</div><h1>Bewegung im Raum.</h1><span class="micro">Simulation · manueller Raumflug</span><button id="horizon" type="button" title="Auf den Horizont ausrichten · W oder Szene gedrückt halten zum Annähern">Zum Schwarzen Loch</button></header>
@@ -109,4 +110,20 @@ h3{font-size:22px;margin:9px 0 13px;overflow-wrap:anywhere}
 <p class="help"><strong>FLUGSTEUERUNG</strong> · V: Belege ein/aus · F: Großansicht · Pfeiltasten: frei drehen · Rechte Maustaste halten: Schub + Blickrichtung lenken · Touch gedrückt halten/ziehen: fliegen · Linke Maustaste: Belege wählen oder Blick ziehen · W/S: vor/zurück · Shift+S: TURBO-Rückflug · X: Notbremse · A/D: seitlich · Q/E: hoch/runter · Shift: Boost · Mausrad: sanfter Geschwindigkeitsschub · Leertaste: Autopilot ausdrücklich an/aus · Home: Eingang · Rückflug/Bremse: Schaltflächen gedrückt halten. OBSERVER: Auf den Raum klicken, dann I/K vor/zurück, J/L seitlich, U/O hoch/runter, B neu vor Kamera positionieren, N zeigen/verbergen. OBS-01 ist eine synthetische Raumentität; ihre Position/T sind Modellwerte, keine aufgezeichneten Belege. BTC-ZEITFLUG: vorhandene geprüfte BTC-Garden-Einträge als Quelle; ▶ BTC-Zeitflug startet OBS-01 entlang der originalen Blockzeitabstände (20 s Zeitraffer). Maus links ziehen = freie 360°-Orbitkamera, Pfeile = Blick drehen, P = Pause/Fortsetzen, ■ = Rückkehr zur normalen Kamera. X/Y/Z bleiben modellierte Positionen. ⚡ TEMPO: Knopf durch ×1 / ×2 / ×4 / ×8 schalten; wirkt auf freien Flug, OBS-01 und Bitcoin-Zeitflug. WARP AN: längerer kontinuierlicher Schub beschleunigt bis zusätzlich ×4, Bremsen setzt den Aufbau zurück. Der BTC-Zeitflug ändert nur sein Abspieltempo, nie die Originalzeitstempel. <strong>FPS</strong> steht oben im Cockpit. Sterne sind modellierte 3D-Punkte, keine realen Messungen.</p>
 <div class="legend"><span>Keim &amp; Äste</span><span>Beschreibung</span><span>echter Konsolenlauf</span><span>Portal</span></div><p class="micro" id="heads">LOKAL · BELEGSTATUS OFFEN</p>
 </section><noscript>Diese Ansicht benötigt JavaScript. Öffne die URL, die ./garden live ausgibt, in einem Browser mit aktivem JavaScript.</noscript>
-</div><script src="/garden_live.js"></script></body></html>
+</div>
+<dialog id="airlock" class="k-airlock" data-phase="closed" aria-label="KORRIDOT · Schleuse zum Schwarzen Loch">
+  <div class="airlock-vault" aria-hidden="true">
+    <div class="airlock-terminal"><p class="airlock-message"></p></div>
+    <div class="airlock-shutter airlock-shutter--left"><i class="airlock-armor"></i><i class="airlock-ribs"></i><i class="airlock-bolts"></i></div>
+    <div class="airlock-shutter airlock-shutter--right"><i class="airlock-armor"></i><i class="airlock-ribs"></i><i class="airlock-bolts"></i></div>
+    <div class="airlock-rail airlock-rail--top"></div><div class="airlock-rail airlock-rail--bottom"></div>
+  </div>
+  <div class="airlock-console">
+    <span class="airlock-lamp" aria-hidden="true"></span>
+    <button class="airlock-trigger" type="button" aria-labelledby="airlock-label" autofocus></button>
+    <span id="airlock-label" class="airlock-label">Schleuse öffnen</span>
+  </div>
+  <span class="airlock-reader" role="status"></span>
+  <button class="airlock-skip" type="button" hidden>Direkt zum Flug</button>
+</dialog>
+<script src="./airlock.js"></script><script src="/garden_live.js"></script></body></html>

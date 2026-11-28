@@ -130,6 +130,8 @@ if "fetch(" in script or 'setInterval(' in script:
 # COSMOS pass is purely synthetic and contains no network or Garden access.
 import shutil
 import subprocess, sys
+for asset in ('airlock.css', 'airlock.js', 'drift_field.mjs', 'drift_art.mjs', 'drift_celestial.mjs'):
+    shutil.copyfile(ROOT / 'src' / asset, OUT / asset)
 subprocess.run([sys.executable, '-B', str(ROOT / 'tools/gg24/build_track.py'), '--check', str(ROOT / 'src/gg24-funding.mjs')], check=True)
 shutil.copyfile(ROOT / 'src/gg24-funding.mjs', OUT / 'gg24-funding.mjs')
 shutil.copyfile(ROOT / 'src/cosmos_renderer.mjs', OUT / 'cosmos_renderer.mjs')
