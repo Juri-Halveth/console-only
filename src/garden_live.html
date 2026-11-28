@@ -80,7 +80,58 @@ h3{font-size:22px;margin:9px 0 13px;overflow-wrap:anywhere}
 </head>
 <body><div class="shell" data-motion-scene>
 <header class="top"><div class="kicker">HALVETH / KORRIDOT</div><h1>Bewegung im Raum.</h1><span class="micro">Simulation · manueller Raumflug</span><button id="horizon" type="button" title="Auf den Horizont ausrichten · W oder zwei Finger auseinanderziehen zum Annähern">Zum Schwarzen Loch</button></header>
-<div class="grid"><main class="stage" aria-label="Perspektivischer 3D-Korridor mit belegten Ereignissen"><canvas id="cosmos" aria-hidden="true"></canvas><canvas id="world" tabindex="0" role="application" aria-label="3D-Flugsimulator: rechte Maustaste halten für Schub und Blickrichtung; auf dem Touchscreen mit einem Finger wischen zum Umsehen, zwei Finger auseinanderziehen zum Vorwärtsfliegen und zusammenziehen zum Rückwärtsfliegen; W vorwärts, S rückwärts, A D seitlich, Q E vertikal; linker Klick wählt Ereignisse aus"></canvas><div class="axis">X / Y / Z · FREIER RAUM</div><div class="coords" id="coords">KAMERA Z 0 · T 0/0</div><div class="flight" id="flightStatus">KORRIDOT · WARTET AUF SCRIPT</div><div class="outside">KORRIDOT / RAUMFLUG</div></main><div class="watch-bar"><p id="watchStatus" role="status" aria-live="off">Simulation wird geladen …</p><div class="watch-actions" data-motion-actions aria-label="Szenenaktionen"><button id="watchPause" data-motion-toggle type="button">Pause</button><button id="watchReset" data-motion-restart type="button">Neu starten</button><button id="watchRecord" data-motion-record type="button">Aufnehmen</button><button id="workshopToggle" data-workshop-toggle type="button" aria-expanded="false" aria-controls="consoleWorkshop">Mehr</button></div><p id="recordStatus" role="status">Aufnahme startet nur auf Klick.</p></div>
+<div class="grid"><main class="stage" aria-label="Perspektivischer 3D-Korridor mit belegten Ereignissen"><canvas id="cosmos" aria-hidden="true"></canvas><canvas id="world" tabindex="0" role="application" aria-label="3D-Flugsimulator: rechte Maustaste halten für Schub und Blickrichtung; auf dem Touchscreen mit einem Finger wischen zum Umsehen, zwei Finger auseinanderziehen zum Vorwärtsfliegen und zusammenziehen zum Rückwärtsfliegen; W vorwärts, S rückwärts, A D seitlich, Q E vertikal; linker Klick wählt Ereignisse aus"></canvas>
+<div class="ship-cockpit">
+  <div id="shipCraft" aria-hidden="true">
+    <svg viewBox="0 0 200 138" focusable="false">
+      <defs>
+        <linearGradient id="ship-metal" x2=".75" y2="1" gradientUnits="objectBoundingBox">
+          <stop stop-color="#f4efe2"/><stop offset=".37" stop-color="#abb3af"/><stop offset=".6" stop-color="#65747a"/><stop offset="1" stop-color="#283641"/>
+        </linearGradient>
+        <linearGradient id="ship-glass" x2=".55" y2="1">
+          <stop stop-color="#d5ffff"/><stop offset=".24" stop-color="#579bab"/><stop offset=".68" stop-color="#224350"/><stop offset="1" stop-color="#132531"/>
+        </linearGradient>
+        <linearGradient id="ship-jet" x1="0" x2="0" y2="1">
+          <stop stop-color="#f2ffff"/><stop offset=".26" stop-color="#7de3ff" stop-opacity=".9"/><stop offset=".7" stop-color="#6286ff" stop-opacity=".49"/><stop offset="1" stop-color="#7787ff" stop-opacity="0"/>
+        </linearGradient>
+        <g id="ship-wing">
+          <path d="M84 48 68 58 15 72 7 83 19 87 65 84 82 92 91 83Z" fill="url(#ship-metal)" stroke="#29343d"/>
+          <path d="m17 75 49-13-26 13-24 4zm10 9 38-6 12 4-14 3z" fill="#273946"/>
+          <path d="m23 73 13-3-6 4-11 3z" fill="#f0aa54"/>
+          <path d="m61 73 1-28 5-9 7 32-4 13z" fill="#425564" stroke="#8c9d9e"/>
+          <path d="m63 69 1-24 3-6 2 24z" fill="#b4c4be"/>
+          <path d="m63 77 16-7 7 7-1 12-21 2-5-6z" fill="#35424b" stroke="#76858a"/>
+          <path d="m64 83 16-3 2 6-17 2z" fill="#98deeb"/>
+        </g>
+      </defs>
+      <g class="ship-jets">
+        <path d="m62 85 20-3-5 30-5 25-6-27zM118 82l20 3-4 25-6 27-5-25z" fill="url(#ship-jet)"/>
+      </g>
+      <g class="ship-counterjets" fill="#9feeff">
+        <path d="m59 65 2-18 3 16zM136 63l3-16 2 18z"/>
+      </g>
+      <use href="#ship-wing"/><use href="#ship-wing" transform="translate(200 0) scale(-1 1)"/>
+      <path d="M100 16c-7 9-12 19-15 34l-8 26 5 14 18 10 18-10 5-14-8-26c-3-15-8-25-15-34z" fill="url(#ship-metal)" stroke="#41505a"/>
+      <path d="M100 23q-8 13-11 30l-4 20 7 6 2-30z" fill="#dddccf"/>
+      <path d="M100 30q-9 12-10 28l2 8 8 4 8-4 2-8q-1-16-10-28z" fill="url(#ship-glass)" stroke="#546971"/>
+      <path d="m100 34-1 31-6-3 2-16z" fill="#a1e0e5" opacity=".3"/>
+      <path d="m84 77 16 6 16-6-3 10-13 6-13-6z" fill="#4a5b60"/>
+      <path d="m84 86 16 7 16-7-2 7-14 8-14-8z" fill="#27333d" stroke="#87908c"/>
+      <path d="m92 85 8 3 8-3" fill="none" stroke="#dea05a" stroke-width="2"/>
+      <circle cx="13" cy="81" r="1.5" fill="#ffa28a"/><circle cx="187" cy="81" r="1.5" fill="#b0ffe8"/>
+    </svg>
+  </div>
+  <section class="ship-controls" aria-label="Flugsteuerung">
+    <p class="ship-hint" id="shipHint">Mit einem Finger wischen zum Lenken.</p>
+    <button id="shipStart" type="button">Start</button>
+    <div class="ship-throttle">
+      <div class="ship-readout"><label for="shipThrottle">Geschwindigkeit</label><output id="shipSpeed" for="shipThrottle">18 %</output></div>
+      <input type="range" id="shipThrottle" min="-100" max="100" step="1" value="18" aria-describedby="shipScale">
+      <div id="shipScale"><span>Rückwärts</span><span>0</span><span>Vorwärts</span></div>
+    </div>
+  </section>
+</div>
+<div class="axis">X / Y / Z · FREIER RAUM</div><div class="coords" id="coords">KAMERA Z 0 · T 0/0</div><div class="flight" id="flightStatus">KORRIDOT · WARTET AUF SCRIPT</div><div class="outside">KORRIDOT / RAUMFLUG</div></main><div class="watch-bar"><p id="watchStatus" role="status" aria-live="off">Simulation wird geladen …</p><div class="watch-actions" data-motion-actions aria-label="Szenenaktionen"><button id="watchPause" data-motion-toggle type="button">Pause</button><button id="watchReset" data-motion-restart type="button">Neu starten</button><button id="watchRecord" data-motion-record type="button">Aufnehmen</button><button id="workshopToggle" data-workshop-toggle type="button" aria-expanded="false" aria-controls="consoleWorkshop">Mehr</button></div><p id="recordStatus" role="status">Aufnahme startet nur auf Klick.</p></div>
 </div>
 <section id="consoleWorkshop" data-workshop-panel hidden aria-labelledby="workshopTitle"><div class="workshop-head"><h2 id="workshopTitle" tabindex="-1">Mehr / Werkstatt</h2><button id="workshopClose" type="button">Werkstatt schließen</button></div><label>Sprache der Kernaktionen / Language / Язык <select id="consoleLanguage"><option value="de">Deutsch</option><option value="en">English</option><option value="ru">Русский</option></select></label><p class="help">Vorhandene Fachsteuerung: Deutsch. Core controls: DE / EN / RU.</p><section class="workshop-group" aria-label="Bild und Raumflug"><h2>Bild und Raumflug</h2><div class="controls"><button id="zoomIn" aria-label="Heranzoomen" title="Heranzoomen">＋</button><button id="zoomOut" aria-label="Herauszoomen" title="Herauszoomen">－</button><button id="home" aria-label="Zurück zum Korridoreingang" title="Zum Korridoreingang">⌂</button><button id="warpToggle" aria-pressed="true" title="Geschwindigkeitsabhängige Blickwinkelkompression umschalten">Flugoptik AN</button><button id="motionToggle" aria-pressed="true">▶ Autopilot starten</button><button id="observerHome" title="Mini-Beobachter vor der Kamera finden">◎ OBS-01</button><button id="btcTimeFlight" type="button" disabled title="Wartet auf BTC-Quellenbelege">▶ BTC-Zeitflug</button><button id="speedCycle" type="button" title="Geschwindigkeit wählen">⚡ Tempo ×1</button><button id="warpRamp" type="button" aria-pressed="true" title="Automatisch schneller werden beim langen Flug">🚀 WARP AN</button><button id="cosmosToggle" type="button" aria-pressed="true" title="Weltverankertes GPU-Dichtefeld statt Folien und Lichtschlaeuchen">◉ COSMOS GPU</button><button id="evidenceToggle" type="button" aria-pressed="false">Belege AUS · V</button><button id="focusToggle" type="button" aria-pressed="false">Großansicht · F</button></div><div class="pilot-pad" aria-label="Manuelle Flugschub-Steuerung"><button id="reverseHold" type="button" aria-pressed="false" title="Halten: schnell rückwärtsfliegen">◀ RÜCKFLUG HALTEN</button><button id="brakeHold" type="button" aria-pressed="false" title="Halten: sofort abbremsen">■ BREMSE HALTEN</button></div><p class="help">Kamera und Autopilot verändern nur die Ansicht. Der Beispielversuch läuft mit eigener Modellzeit.</p></section><section class="workshop-group" aria-label="Versuch, Daten und Prüfung"><h2>Versuch · Daten und Prüfung</h2><div class="telemetry"><div id="connection" class="status">VERBINDE LOKAL …</div><div id="runtime" class="runtime">JAVASCRIPT WARTET · RAUMFLUG 1.0</div></div><aside class="side"><h2>Ausgewählter Punkt</h2><div id="detail" class="detail">Wähle einen Körper oder einen Zeitpunkt.</div><section class="field-lab" id="fieldLab" hidden aria-label="Field Difference Lab">
 <h3>📐 Funktionsatlas · Feldmodell</h3>

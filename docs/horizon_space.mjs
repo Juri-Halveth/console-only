@@ -10,7 +10,7 @@ const cross = (a, b) => [
   a[0] * b[1] - a[1] * b[0],
 ];
 
-export function enterHorizon(position, step, center) {
+function entrySegment(position, step, center) {
   const origin = position.map((x, i) => x - center[i]);
   const radius = Math.hypot(...origin);
   let bearing, depth = 0, remaining = step;
@@ -37,8 +37,14 @@ export function enterHorizon(position, step, center) {
   }
   const whole = Math.floor(depth);
   const state = {center: [...center], bearing, axis: [...bearing], shell: BigInt(whole), fraction: depth - whole};
-  advanceInside(state, remaining);
-  return state;
+  return {state, remaining};
+}
+
+export function enterHorizon(position, step, center) {
+  const entry = entrySegment(position, step, center);
+  if (!entry) return null;
+  advanceInside(entry.state, entry.remaining);
+  return entry.state;
 }
 
 export function advanceInside(state, step) {
@@ -51,7 +57,11 @@ export function advanceInside(state, step) {
 
   // Transport the optical axis; the entry basis remains available even
   // when exterior XYZ can no longer distinguish two neighboring shells.
-  const rotationAxis = cross(state.bearing, step);
+  rotateAxis(state, state.bearing, step);
+}
+
+function rotateAxis(state, inward, step) {
+  const rotationAxis = cross(inward, step);
   const length = Math.hypot(...rotationAxis);
   if (length < 1e-12) return;
   const pole = rotationAxis.map(x => x / length);
@@ -59,6 +69,35 @@ export function advanceInside(state, step) {
   const cos = Math.cos(angle), sin = Math.sin(angle);
   const axis = state.axis, turn = cross(pole, axis), parallel = dot(pole, axis);
   state.axis = unit(axis.map((x, i) => x * cos + turn[i] * sin + pole[i] * parallel * (1 - cos)));
+}
+
+// The piloted ship counts signed inward travel. Steering moves the local
+// normal around the sphere; reversing can undo depth without turning the view.
+export function flyAtHorizon(position, step, center, interior) {
+  if (!interior) {
+    const entry = entrySegment(position, step, center);
+    if (!entry) return {position: position.map((x, i) => x + step[i]), interior: null};
+    interior = entry.state;
+    step = entry.remaining;
+  }
+  const inward = dot(interior.axis, step) / shellLength;
+  const depth = interior.fraction + inward;
+  const whole = Math.floor(depth);
+  const shell = interior.shell + BigInt(whole);
+  if (inward < 0 && (shell < 0n || (shell === 0n && depth === whole))) {
+    // Split the last step at the surface. Only convert shell to Number
+    // once the finite outward step is known to cover all remaining depth.
+    const used = Math.min(1, (Number(interior.shell) + interior.fraction) / -inward);
+    interior.shell = 0n;
+    interior.fraction = 0;
+    rotateAxis(interior, interior.axis, step.map(x => x * used));
+    const surface = interiorPosition(interior);
+    return {position: surface.map((x, i) => x + step[i] * (1 - used)), interior: null};
+  }
+  interior.shell = shell;
+  interior.fraction = depth - whole;
+  rotateAxis(interior, interior.axis, step);
+  return {position: interiorPosition(interior), interior};
 }
 
 function radiusRatio(state) {

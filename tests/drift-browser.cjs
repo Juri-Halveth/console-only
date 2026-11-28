@@ -70,10 +70,14 @@ async function portraitStatistics(page) {
 
 async function openGate(page, url, touch) {
   await page.goto(url);
-  const action = touch ? 'tap' : 'click';
-  await page.locator('.airlock-trigger')[action]();
-  await page.locator('.airlock-skip')[action]();
-  await page.waitForFunction(() => document.activeElement.id === 'world' && !document.querySelector('#airlock').open);
+  if (touch) {
+    await page.locator('html[data-ship-mode] #shipStart').tap();
+    await page.locator('html[data-ship-started] #shipThrottle').waitFor();
+  } else {
+    await page.locator('.airlock-trigger').click();
+    await page.locator('.airlock-skip').click();
+    await page.waitForFunction(() => document.activeElement.id === 'world' && !document.querySelector('#airlock').open);
+  }
   await page.waitForFunction(() => window.__korridotProbe.spaceflight().skyBend > .1);
 }
 
@@ -109,46 +113,50 @@ async function mobileFlightGestures(page) {
     const point = (id, dx, dy = 0) => ({ id, x: x + dx, y: y + dy });
     const touch = (type, ...touchPoints) => session.send('Input.dispatchTouchEvent', { type, touchPoints });
     const camera = () => page.evaluate(() => window.__korridotProbe.spaceflight().camera);
-    const xyz = p => [p.x, p.y, p.z];
+    const throttle = page.locator('#shipThrottle');
     const results = {};
+    const initial = await camera();
+    assert.ok(Number(await throttle.inputValue()) > 0 && Number(await throttle.inputValue()) < 30);
+    await page.waitForFunction(z => window.__korridotProbe.spaceflight().camera.z > z + .1, initial.z);
+    const slowSpeed = await page.evaluate(() => Math.hypot(...Object.values(window.__korridotProbe.spaceflight().velocity)));
+    assert.ok(slowSpeed > 0 && slowSpeed < 4, 'Start should fly slowly');
+    await throttle.press('End');
+    await page.waitForFunction(() => window.__korridotProbe.spaceflight().interior !== null);
+    const inside = await camera();
+    await throttle.press('Home');
+    await page.waitForFunction(z => {
+      const { interior, camera } = window.__korridotProbe.spaceflight();
+      return !interior && camera.z < z - 1;
+    }, inside.z);
+    const outside = await camera();
+    assert.equal(outside.yaw, inside.yaw);
+    assert.equal(outside.pitch, inside.pitch);
+    results.reverse = { slowSpeed, interiorZ: inside.z, exteriorZ: outside.z };
 
-    const start = await camera();
-    await touch('touchStart', point(1, -48));
-    await touch('touchEnd');
-    const tapped = await camera();
-    assert.deepEqual(xyz(tapped), xyz(start), 'a tap translated the view at the horizon');
-    await touch('touchStart', point(1, -48));
-    // A stationary long press covers multiple input and animation frames.
-    await page.waitForTimeout(450);
-    const held = await camera();
-    assert.deepEqual(xyz(held), xyz(start), 'a long press translated the view');
-    await touch('touchMove', point(1, 36, 30));
-    await page.waitForFunction(({yaw, pitch}) => {
-      const state = window.__korridotProbe.spaceflight().camera;
-      return Math.abs(state.yaw - yaw) > .02 && Math.abs(state.pitch - pitch) > .02;
-    }, start);
-    await touch('touchEnd');
-    const turned = await camera();
-    assert.deepEqual(xyz(turned), xyz(start), 'a swipe translated the view');
-    results.look = { position: xyz(start), afterTap: xyz(tapped), afterHold: xyz(held), afterSwipe: xyz(turned),
-      deltaYaw: turned.yaw - start.yaw, deltaPitch: turned.pitch - start.pitch };
-
-    for (const [gesture, sign] of [['spread', 1], ['pinch', -1]]) {
-      await page.keyboard.press('Home');
-      const before = await camera();
-      await touch('touchStart', point(1, -55), point(2, 55));
-      for (let i = 1; i <= 4; i++) {
-        const halfSpan = 55 + sign * i * 8;
-        await touch('touchMove', point(1, -halfSpan), point(2, halfSpan));
-      }
-      await page.waitForFunction(({ z, sign }) =>
-        sign * (window.__korridotProbe.spaceflight().camera.z - z) > .01, { z: before.z, sign });
-      await touch('touchEnd');
-      const after = await camera();
-      assert.equal(after.yaw, before.yaw);
-      assert.equal(after.pitch, before.pitch);
-      results[gesture] = { deltaZ: after.z - before.z, deltaYaw: after.yaw - before.yaw, deltaPitch: after.pitch - before.pitch };
+    // Tap the native range's center then step to its exact neutral detent.
+    const slider = await throttle.boundingBox();
+    await page.touchscreen.tap(slider.x + slider.width / 2, slider.y + slider.height / 2);
+    const nearZero = Number(await throttle.inputValue());
+    assert.ok(Math.abs(nearZero) <= 5, 'middle of throttle should be neutral');
+    const increment = await throttle.evaluate(el => Number(el.step) || 1);
+    for (let i = 0; i < Math.ceil(Math.abs(nearZero) / increment); i++)
+      await throttle.press(nearZero > 0 ? 'ArrowLeft' : 'ArrowRight');
+    assert.equal(Number(await throttle.inputValue()), 0);
+    await page.waitForFunction(() => Math.hypot(...Object.values(window.__korridotProbe.spaceflight().velocity)) < .001);
+    const stopped = await camera();
+    await touch('touchStart', point(1, -36), point(2, 36));
+    for (const halfSpan of [52, 70, 82, 55, 36]) {
+      await touch('touchMove', point(1, -halfSpan), point(2, halfSpan));
+      const at = await camera();
+      assert.ok(Math.hypot(at.x - stopped.x, at.y - stopped.y, at.z - stopped.z) < .01, 'pinch moved the ship');
     }
+    await touch('touchEnd');
+    assert.equal(Number(await throttle.inputValue()), 0);
+    await touch('touchStart', point(1, -48));
+    await touch('touchMove', point(1, 42, 22));
+    await page.waitForFunction(yaw => Math.abs(window.__korridotProbe.spaceflight().camera.yaw - yaw) > .02, stopped.yaw);
+    await touch('touchEnd');
+    results.steering = { initialYaw: stopped.yaw, turnedYaw: (await camera()).yaw };
     results.viewportScale = await page.evaluate(() => window.visualViewport.scale);
     assert.equal(results.viewportScale, 1, 'the browser zoomed the page during flight');
     return results;

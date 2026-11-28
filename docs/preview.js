@@ -4,6 +4,16 @@
   // inhabit the same XYZ frame. T is the ORDER of recorded receipts, not invented data.
   const fundingRail=!!window.location?.search&&new URLSearchParams(window.location.search).get('spur')==='gg24';
   const canvas = document.getElementById('world');
+  const shipStart = document.getElementById('shipStart');
+  const shipThrottle = document.getElementById('shipThrottle');
+  const shipSpeed = document.getElementById('shipSpeed');
+  const shipCraft = document.getElementById('shipCraft');
+  const query = window.location?.search ? new URLSearchParams(window.location.search) : null;
+  const shipMode = !!shipStart && window.matchMedia('(pointer: coarse)').matches
+    && !query?.has('modell') && !query?.has('spur')
+    && (!window.location.hash || window.location.hash === '#horizon');
+  let shipStarted = false, shipHeading = 0, shipClimb = 0, shipAnchor = null;
+  if (shipMode) document.documentElement.setAttribute('data-ship-mode', '');
   // KORRIDOT_SPACEFLIGHT_V1 — shared optics, open star volume, free camera.
   const ctx = canvas.getContext('2d', { alpha: true });
   const cosmosCanvas = document.getElementById('cosmos');
@@ -42,7 +52,8 @@
     const generation=++rendererGeneration;
     try {
       spaceOptics=await import('./space_optics.mjs');
-      horizonSpace=await import('./horizon_space.mjs');
+      horizonSpace=await import('./horizon_space.mjs?v=5e4b740d8b21444a');
+      if (shipMode) shipStart.disabled = false;
       const module=await import('./cosmos_renderer.mjs');
       if(generation!==rendererGeneration)return;
       cosmosModule=module;
@@ -158,7 +169,7 @@
   const simulationPause=document.getElementById('simulationPause');
   const simulationReadout=document.getElementById('simulationReadout');
   const simulationSpeed=document.getElementById('simulationSpeed');
-  let simulationAPI=null,simulationModel=null,simulationMode=fundingRail?'off':window.location?.search && new URLSearchParams(window.location.search).get('modell')==='doppelacht'?'doppelacht':'material';
+  let simulationAPI=null,simulationModel=null,simulationMode=(fundingRail||shipMode)?'off':window.location?.search && new URLSearchParams(window.location.search).get('modell')==='doppelacht'?'doppelacht':'material';
   let simulationError='',simulationNotice='',watchStarted=false;
   let pendingImport=null;
   function cancelImport(){
@@ -1456,12 +1467,44 @@
     targetPitch+=clamp(pitch-targetPitch,-dt*.5,dt*.5);
   }
   function horizonCenter() {
+    if (shipAnchor) return shipAnchor;
     const z=Math.max(198,zFor(ordered.length-1)+60), c=bend(z);
     return [c.x,c.y,z];
+  }
+  // Silhouette of the same finite model sphere used for entry and steering.
+  // Near the surface the exterior silhouette gives way to the continuous bent sky.
+  function paintShipHorizon() {
+    if (interior || !horizonSpace || !spaceOptics) return;
+    const center=horizonCenter();
+    const offset=[center[0]-view.x,center[1]-view.y,center[2]-view.z];
+    const distance=Math.hypot(...offset), radius=horizonSpace.horizonRadius;
+    const [x,y,z]=spaceOptics.worldToCameraVector(offset,view);
+    if (z<=radius || distance<=radius) return;
+    const focal=Math.min(width*.94,height*1.03)*lens;
+    const px=width/2+focal*x/z, py=height/2-focal*y/z;
+    const r=focal*radius/Math.sqrt(distance*distance-radius*radius);
+    if (r<.6 || px+2*r<0 || px-2*r>width || py+2*r<0 || py-2*r>height) return;
+    ctx.save();
+    ctx.translate(px,py);
+    ctx.globalAlpha=clamp((distance-radius)/(radius*1.4),0,1);
+    const rim=ctx.createRadialGradient(0,0,0,0,0,r*1.38);
+    rim.addColorStop(0,'#030409');rim.addColorStop(.68,'#030408');
+    rim.addColorStop(.715,'#593119');rim.addColorStop(.727,'#ffdfaa');
+    rim.addColorStop(.745,'#ac6237');rim.addColorStop(.81,'rgba(235,146,75,.19)');
+    rim.addColorStop(1,'rgba(247,168,84,0)');
+    ctx.fillStyle=rim;ctx.beginPath();ctx.arc(0,0,r*1.38,0,TAU);ctx.fill();
+    ctx.rotate(-.18+view.roll);
+    ctx.lineWidth=Math.max(.65,r*.026);ctx.strokeStyle='rgba(255,194,125,.74)';
+    ctx.beginPath();ctx.ellipse(0,0,r*1.65,r*.16,0,0,Math.PI);ctx.stroke();
+    ctx.restore();
   }
   function drawScene() {
     if (!ctx) return;
     setCanvasSize();
+    if (shipMode && !shipStarted) {
+      const [x,y,z] = horizonCenter();
+      shipX=x; shipY=y; cameraZ=z-22;
+    }
     ctx.setTransform(resolution,0,0,resolution,0,0);
     trackSpatialFrame();view = camera(); targets=[];
     if(spaceOptics){
@@ -1497,14 +1540,20 @@
     driftImages=[];
     if((horizonFlight || interior) && !viewingPoint && !btcFlight.active && spaceOptics){
       prepareDrift();
+      if(shipMode && !driftField)paintShipHorizon();
       if(driftField){
         const objects=driftField.driftObjects(interior?.center || horizonCenter(),driftSeconds);
         driftImages=driftField.projectDrift(objects,{camera:view,width,height,zoom:lens,optics:opticalState});
-        paintDrift(ctx,driftImages);
+        if (shipMode) {
+          const distance=opticalState.focusDistance;
+          paintDrift(ctx,driftImages.filter(image=>image.distance>distance));
+          paintShipHorizon();
+          paintDrift(ctx,driftImages.filter(image=>image.distance<=distance));
+        } else paintDrift(ctx,driftImages);
       }
     }
     if(evidenceVisible)drawSimulationWithPlanet();else drawSimulation();
-    if(!isMaterialMode()||evidenceVisible)drawEvidenceRoute();
+    if(!shipMode && (!isMaterialMode()||evidenceVisible))drawEvidenceRoute();
     if(evidenceVisible){
     drawOpticalField();
     drawFieldTrajectory();
@@ -1649,7 +1698,30 @@
     canvas.focus({preventScroll:true});
   }
   horizonButton.onclick=enterHorizonFlight;
-  if(typeof bindHorizonAirlock==='function')bindHorizonAirlock(horizonButton,enterHorizonFlight);
+  if (shipMode) {
+    horizonFlight = true;
+    prepareDrift();
+    canvas.setAttribute('aria-label','Raumschiff mit einem Finger lenken. Der Geschwindigkeitsregler steuert Vorwärtsflug, Halt und Rückwärtsflug.');
+    shipThrottle.disabled = true;
+    const updateThrottle = () => {
+      const throttle = shipThrottle.valueAsNumber;
+      const label = throttle < 0 ? 'Rückwärts' : throttle > 0 ? 'Vorwärts' : 'Halt';
+      const value = throttle === 0 ? label : label + ' ' + Math.abs(throttle) + ' %';
+      shipSpeed.textContent = value;
+      shipThrottle.setAttribute('aria-valuetext', value);
+    };
+    updateThrottle();
+    shipThrottle.addEventListener('input', updateThrottle);
+    shipStart.onclick = () => {
+      if (shipStarted || !horizonSpace) return;
+      shipAnchor = horizonCenter();
+      shipStarted = true;
+      document.documentElement.setAttribute('data-ship-started','');
+      shipThrottle.disabled = false;
+      canvas.focus({preventScroll:true});
+    };
+    shipStart.disabled = !horizonSpace;
+  } else if(typeof bindHorizonAirlock==='function')bindHorizonAirlock(horizonButton,enterHorizonFlight);
   const warpToggle=document.getElementById('warpToggle');
   warpToggle.onclick=()=>{
     deformation=!deformation;warpToggle.setAttribute('aria-pressed',String(deformation));
@@ -1674,6 +1746,13 @@
     targetPitch=clamp(pitchOffset+ny*.8*weight,-1.48,1.48);
   }
   function translateShip(step) {
+    if (shipMode) {
+      if (!shipStarted || !horizonSpace) return;
+      const next = horizonSpace.flyAtHorizon([shipX,shipY,cameraZ],step,shipAnchor,interior);
+      [shipX,shipY,cameraZ] = next.position;
+      interior = next.interior;
+      return;
+    }
     if(interior)horizonSpace.advanceInside(interior,step);
     else if(horizonSpace)interior=horizonSpace.enterHorizon([shipX,shipY,cameraZ],step,horizonCenter());
     if(interior)[shipX,shipY,cameraZ]=horizonSpace.interiorPosition(interior);
@@ -1684,7 +1763,7 @@
     return Math.hypot(a.x-b.x,a.y-b.y);
   }
   function applyPinch() {
-    if(touches.size!==2)return;
+    if(shipMode || touches.size!==2)return;
     const span=fingerSpan();
     const delta=span-pinchSpan;
     pinchSpan=span;
@@ -1713,7 +1792,14 @@
       pointerStart.afterPinch=true;
     }
   }
+  function releaseShipPointer(event) {
+    touches.delete(event.pointerId);
+    shipHeading = shipClimb = 0;
+    rebaseTouch();
+    if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
+  }
   function endPointer(event) {
+    if (shipMode) { releaseShipPointer(event); return; }
     if(touches.has(event.pointerId)){
       if(touches.size===2)applyPinch();
       touches.delete(event.pointerId);
@@ -1739,6 +1825,15 @@
     if(event.pointerType!=='touch'&&event.button!==0&&event.button!==2)return;
     const p=localPoint(event);
     const touch=event.pointerType==='touch';
+    if (shipMode) {
+      if (!shipStarted) return;
+      event.preventDefault();
+      touches.set(event.pointerId,p);
+      shipHeading = shipClimb = 0;
+      rebaseTouch();
+      canvas.setPointerCapture(event.pointerId);
+      return;
+    }
     if((touch && pointView()) || (!touch && touches.size))return;
     const mode=!touch && event.button===2?'pilot':'look';
     if(touch){
@@ -1760,6 +1855,16 @@
   });
   canvas.addEventListener('pointermove',event=>{
     const p=localPoint(event);
+    if (shipMode) {
+      if (!touches.has(event.pointerId)) return;
+      touches.set(event.pointerId,p);
+      if (touches.size===1 && pointerStart) {
+        const travel = clamp(Math.min(width,height)*.2,48,88);
+        shipHeading = clamp((p.x-pointerStart.x)/travel,-1,1);
+        shipClimb = clamp((pointerStart.y-p.y)/travel,-1,1);
+      }
+      return;
+    }
     if(event.pointerType==='touch'){
       if(!touches.has(event.pointerId))return;
       touches.set(event.pointerId,p);
@@ -1785,6 +1890,7 @@
   });
   canvas.addEventListener('pointerup',endPointer);
   function cancelPointer(event){
+    if (shipMode) { if (touches.has(event.pointerId)) releaseShipPointer(event); return; }
     if(touches.delete(event.pointerId)){rebaseTouch();return;}
     if(pointerStart&&pointerStart.id===event.pointerId){pointerStart=null;dragged=false;thrustHeld=false;}
   }
@@ -1792,12 +1898,14 @@
   canvas.addEventListener('lostpointercapture',cancelPointer);
   canvas.addEventListener('wheel',event=>{
     event.preventDefault();
+    if (shipMode) return;
     // Wheel contributes a decaying velocity impulse instead of stepping cameraZ.
     wheelImpulse=clamp(wheelImpulse+Math.sign(event.deltaY)*7,-25,25);
   },{passive:false});
   const allowed=new Set(['w','s','a','d','q','e','x','i','j','k','l','u','o','b','n','p','v','f','g','r','Shift','ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' ','Home','Enter']);
   const navigationKeys=['w','s','a','d','q','e','x','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home'];
   canvas.addEventListener('keydown',event=>{
+    if (shipMode) return;
     const key=event.key.length===1&&event.key!==' '?event.key.toLowerCase():event.key;
     if(!allowed.has(key))return;
     event.preventDefault();keys.add(key);
@@ -1825,14 +1933,15 @@
     const key=event.key.length===1&&event.key!==' '?event.key.toLowerCase():event.key;
     keys.delete(key);
   });
-  canvas.addEventListener('blur',()=>{keys.clear();touches.clear();thrustHeld=false;pointerStart=null;});
+  canvas.addEventListener('blur',()=>{shipHeading=shipClimb=0;keys.clear();touches.clear();thrustHeld=false;pointerStart=null;});
   window.addEventListener('blur',()=>{
+    shipHeading=shipClimb=0;
     keys.clear();touches.clear();thrustHeld=false;pointerStart=null;releaseReverse();releaseBrake();
   });
   window.addEventListener('resize',drawScene);
   document.addEventListener('visibilitychange',()=>{
     lastFrame=0;simulationLast=null;
-    if(document.hidden){wakeStrength=0;thrustHeld=false;keys.clear();touches.clear();pointerStart=null;
+    if(document.hidden){shipHeading=shipClimb=0;wakeStrength=0;thrustHeld=false;keys.clear();touches.clear();pointerStart=null;
       releaseReverse();releaseBrake();}
   });
   function animate(time) {
@@ -1863,6 +1972,10 @@
     const damping=1-Math.exp(-dt*7.5);
     const keyYaw=(keys.has('ArrowRight')?1:0)-(keys.has('ArrowLeft')?1:0);
     const keyPitch=(keys.has('ArrowUp')?1:0)-(keys.has('ArrowDown')?1:0);
+    if (shipMode && shipStarted) {
+      targetYaw += shipHeading*dt*1.05;
+      targetPitch = clamp(targetPitch+shipClimb*dt*.75,-1.42,1.42);
+    }
     targetYaw+=keyYaw*dt*1.35;
     if(keyPitch)targetPitch=clamp(targetPitch+keyPitch*dt*1.05,-1.48,1.48);
     const bank=clamp(-(targetYaw-yawOffset)*.28,-.19,.19);
@@ -1875,9 +1988,10 @@
     cruiseAge=cruising&&warpRampEnabled?Math.min(60,cruiseAge+dt):0;
     currentRamp=cruising&&warpRampEnabled?rampAt(cruiseAge):1;
     const baseWanted=braking?0:reverse?(boost?-78:-55):forward?(boost?53:36):motion?12:0;
-    const wanted=baseWanted*speedLevels[speedIndex]*currentRamp;
+    const wanted = shipMode ? (shipStarted ? shipThrottle.valueAsNumber*.12 : 0)
+      : baseWanted*speedLevels[speedIndex]*currentRamp;
     const reversing=(flightSpeed>0&&wanted<0)||(flightSpeed<0&&wanted>0);
-    const response=braking?14:reversing?11:wanted?5.3:9;
+    const response=shipMode?2.6:braking?14:reversing?11:wanted?5.3:9;
     flightSpeed+=(wanted-flightSpeed)*(1-Math.exp(-dt*response));
     if(braking)wheelImpulse*=Math.exp(-dt*18);
     if(braking&&Math.abs(flightSpeed)<.1){flightSpeed=0;wheelImpulse=0;}
@@ -1903,12 +2017,21 @@
       const step=[(oldVX+shipVX)*.5*dt,(oldVY+shipVY)*.5*dt,(oldVZ+shipVZ)*.5*dt];
       translateShip(step);
     }
+    if (shipMode && wanted===0 && Math.abs(flightSpeed)<.002 && Math.hypot(shipVX,shipVY,shipVZ)<.005) {
+      flightSpeed=shipVX=shipVY=shipVZ=0;
+    }
     if(braking&&Math.hypot(shipVX,shipVY,shipVZ)<.03)shipVX=shipVY=shipVZ=0;
     wheelImpulse*=Math.exp(-dt*4.7);if(Math.abs(wheelImpulse)<.02)wheelImpulse=0;
     const speed=Math.hypot(shipVX,shipVY,shipVZ);
     const opticalTarget=deformation?.96*(1-Math.exp(-speed/170)):0;
     opticalBeta+=(opticalTarget-opticalBeta)*(1-Math.exp(-dt*4));
     if(opticalBeta<1e-6)opticalBeta=0;
+    if (shipMode && shipStarted) {
+      shipCraft.style.setProperty('--ship-bank', (reducedMotion?0:shipHeading*13).toFixed(1)+'deg');
+      shipCraft.style.setProperty('--ship-pitch', (reducedMotion?0:shipClimb*8).toFixed(1)+'deg');
+      shipCraft.style.setProperty('--ship-flame', Math.min(1,Math.abs(flightSpeed)/12).toFixed(2));
+      document.documentElement.toggleAttribute('data-ship-reverse', flightSpeed < -.03);
+    }
     observerTick(dt);
     if(motion||thrustHeld||deformation||Math.abs(flightSpeed)>.1)phase+=dt*1000;
     fpsCounter++;if(!fpsLast)fpsLast=time;

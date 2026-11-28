@@ -180,21 +180,30 @@ async function main() {
       await expectFlightFocus(page);
     });
 
-    await check('Startseite ohne Zusatz öffnet die Schleuse vor dem ersten Touch', '', {
+    await check('Smartphone-Einstieg: sichtbares Schiff und Start mit einem Fingertipp', '', {
       viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true, reducedMotion: 'reduce',
     }, async page => {
-      const gate = page.locator('#airlock');
-      assert.equal(await gate.isVisible(), true, 'the plain Pages URL should open the gate on load');
-      assert.equal(await gate.getAttribute('data-phase'), 'closed');
+      const start = page.locator('#shipStart');
+      await start.waitFor();
+      await page.locator('html[data-ship-mode] #shipCraft').waitFor();
+      assert.equal(await page.locator('#airlock').isVisible(), false);
+      assert.equal(await page.locator('#workshopToggle').isVisible(), false);
       const width = await page.evaluate(() => window.innerWidth);
-      assert.ok(width <= 390, 'the viewport must match a phone');
+      const startBox = await start.boundingBox();
+      assert.ok(startBox.width >= 24 && startBox.height >= 24 && startBox.x >= 0 && startBox.x + startBox.width <= width);
+      const position = () => page.evaluate(() => window.__korridotProbe.spaceflight().camera);
+      const parked = await position();
+      await page.waitForTimeout(250);
+      assert.deepEqual(await position(), parked, 'the ship moved before Start');
       await page.screenshot({ path: path.join(output, 'FLUGTOR_MOBIL.png') });
-      const triggerBox = await gate.locator('.airlock-trigger').boundingBox();
-      assert.ok(triggerBox.width >= 24 && triggerBox.height >= 24 && triggerBox.x >= 0 && triggerBox.x + triggerBox.width <= width);
-      await gate.locator('.airlock-trigger').tap();
-      await gate.locator('.airlock-skip').tap();
-      await expectFlightFocus(page);
-      return { viewportWidth: width, triggerBox };
+      await start.tap();
+      await page.locator('html[data-ship-started] #shipThrottle').waitFor();
+      await page.waitForFunction(z => window.__korridotProbe.spaceflight().camera.z > z + .05, parked.z);
+      const controls = await page.locator('button:visible, input:visible, select:visible, a[href]:visible').evaluateAll(
+        elements => elements.map(element => element.id));
+      assert.ok(controls.includes('shipThrottle'));
+      assert.ok(controls.every(id => id === 'shipStart' || id === 'shipThrottle'), 'extra mobile controls: ' + controls.join(', '));
+      return { viewportWidth: width, startBox, controls };
     });
 
     for (const [query, mode] of [['?spur=gg24', 'off'], ['?modell=doppelacht', 'doppelacht'], ['#world', 'material']]) {

@@ -126,6 +126,8 @@ script = script[:start] + (
     '})();\n')
 if "fetch(" in script or 'setInterval(' in script:
     raise ValueError('Preview darf keine Netzabfrage oder Polling enthalten')
+horizon_version = sha256((ROOT / 'src/horizon_space.mjs').read_bytes()).hexdigest()[:16]
+script = script.replace("import('./horizon_space.mjs')", f"import('./horizon_space.mjs?v={horizon_version}')")
 (OUT / 'preview.js').write_text(script, encoding='utf-8', newline='\n')
 # COSMOS pass is purely synthetic and contains no network or Garden access.
 import shutil
@@ -149,6 +151,8 @@ if (ROOT / 'src/doppelacht-source.js').read_bytes() != expected.encode('utf8'):
 for module in ('field_physics.mjs', 'openspace_dna.mjs', 'btc_time_rail.mjs', 'horizon_space.mjs','simulation_models.mjs', 'particle-dynamics.js', 'reference-physics.js', 'models.js', 'material-engine.js', 'material-model.js', 'material-view.js','doppelacht-source.js','doppelacht.js','doppelacht-view.js'):
     shutil.copyfile(ROOT / 'src' / module, OUT / module)
 
+style_version = sha256((OUT / 'airlock.css').read_bytes()).hexdigest()[:16]
+page = page.replace('href="./airlock.css"', f'href="./airlock.css?v={style_version}"')
 # Tie the landing page to the scripts it was built with, including for returning visitors.
 for name in ('airlock.js', 'preview.js'):
     version = sha256((OUT / name).read_bytes()).hexdigest()[:16]

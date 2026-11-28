@@ -296,3 +296,77 @@ dialog.k-airlock {
   .k-airlock .airlock-shutter, .k-airlock button.airlock-trigger,
   .k-airlock .airlock-bolts::before, .k-airlock .airlock-bolts::after { transition:none; }
 }
+
+/* Chase camera controls. The same stage and canvas also serve the desktop routes. */
+.ship-cockpit { display:none; }
+html[data-ship-mode], html[data-ship-mode] body { overflow:hidden; overscroll-behavior:none; }
+[data-ship-mode] .shell { max-width:none; padding:0; }
+[data-ship-mode] .shell > :not(.grid),
+[data-ship-mode] .grid > :not(.stage),
+[data-ship-mode] .stage > :is(.axis,.flight,.outside,.coords) { display:none; }
+[data-ship-mode] .stage {
+  position:fixed; inset:0; height:100vh; height:100dvh;
+  border:0; border-radius:0; box-shadow:none;
+}
+[data-ship-mode] #world { width:100%; height:100%; min-height:0; max-height:none; }
+[data-ship-mode] .ship-cockpit { display:block; position:absolute; z-index:4; inset:0; pointer-events:none; }
+#shipCraft {
+  position:absolute; top:64%; left:50%; width:clamp(80px,25vmin,138px);
+  transform:translate(-50%,-50%) perspective(320px) rotateX(var(--ship-pitch,0deg)) rotate(var(--ship-bank,0deg));
+  filter:drop-shadow(0 3px 4px #020710a8);
+}
+#shipCraft svg { display:block; width:100%; height:auto; overflow:visible; }
+.ship-jets, .ship-counterjets { opacity:0; }
+[data-ship-started] .ship-jets {
+  opacity:var(--ship-flame,0); transform-box:fill-box; transform-origin:50% 0;
+  transform:scaleY(calc(.38 + .62 * var(--ship-flame,0)));
+}
+[data-ship-started][data-ship-reverse] .ship-jets { opacity:0; }
+[data-ship-started][data-ship-reverse] .ship-counterjets { opacity:var(--ship-flame,0); }
+.ship-controls {
+  position:absolute; bottom:0; left:0; width:100%; display:grid; justify-items:center; align-content:end;
+  gap:8px; padding:24px max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));
+  background:linear-gradient(0deg,#03101bea,transparent);
+}
+.ship-hint { margin:0; color:#eeeede; font-size:12px; text-shadow:0 1px 5px #000; }
+#shipStart {
+  pointer-events:auto; min-height:44px; min-width:128px; margin:2px 0;
+  border:1px solid #ffe1ad; border-radius:24px; color:#21180e; background:#ffd18f;
+  font-size:15px; font-weight:720; box-shadow:0 2px 14px #0008;
+}
+#shipStart:focus-visible, #shipThrottle:focus-visible { outline:2px solid white; outline-offset:4px; }
+[data-ship-started] :is(#shipStart,.ship-hint) { display:none; }
+.ship-throttle {
+  pointer-events:auto; width:min(100%,350px); border:1px solid #718184; border-radius:16px;
+  padding:11px 17px 10px; color:#f3f1e9; background:linear-gradient(145deg,#18242cee,#0b141bf5);
+  box-shadow:0 5px 24px #0007, inset 0 1px 0 #f3f8f415;
+}
+.ship-readout { display:flex; justify-content:space-between; align-items:baseline; gap:8px; font-size:13px; }
+#shipSpeed { color:#ffd18f; font:600 12px ui-monospace,monospace; }
+#shipThrottle {
+  display:block; width:100%; height:44px; margin:0; cursor:pointer; touch-action:none;
+  appearance:none; -webkit-appearance:none; background:transparent; border:0; padding:0;
+}
+#shipThrottle::-webkit-slider-runnable-track {
+  height:5px; border-radius:4px; background:linear-gradient(90deg,#748e9d 0 49.5%,#f3f4eb 49.5% 50.5%,#bfa071 50.5% 100%);
+}
+#shipThrottle::-moz-range-track {
+  height:5px; border-radius:4px; background:linear-gradient(90deg,#748e9d 0 49.5%,#f3f4eb 49.5% 50.5%,#bfa071 50.5% 100%);
+}
+#shipThrottle::-webkit-slider-thumb {
+  -webkit-appearance:none; width:22px; height:22px; margin-top:-8.5px;
+  border:3px solid #172632; border-radius:50%; background:#ffe0ab; box-shadow:0 0 0 1px #ccd2c7;
+}
+#shipThrottle::-moz-range-thumb {
+  box-sizing:border-box; width:22px; height:22px; border:3px solid #172632;
+  border-radius:50%; background:#ffe0ab; box-shadow:0 0 0 1px #ccd2c7;
+}
+#shipScale { display:grid; grid-template-columns:1fr auto 1fr; margin-top:-5px; color:#c3ccd0; font-size:11px; }
+#shipScale span:last-child { text-align:right; }
+@media (max-height:530px) {
+  #shipCraft { top:57%; width:clamp(74px,21vmin,100px); }
+  .ship-controls { grid-template-columns:auto minmax(160px,280px); justify-content:center; align-items:center; gap:6px 14px; padding-top:8px; }
+  .ship-hint { grid-column:1/-1; }
+  .ship-throttle { padding:7px 14px; }
+  [data-ship-started] .ship-controls { grid-template-columns:minmax(160px,280px); }
+}
