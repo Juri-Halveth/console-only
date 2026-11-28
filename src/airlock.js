@@ -122,5 +122,9 @@ function bindHorizonAirlock(entry, fly) {
   entry.setAttribute('aria-controls', door.id);
   entry.onclick = open;
   window.addEventListener('hashchange', fromAddress);
-  fromAddress();
+  const query = new URLSearchParams(location.search);
+  const landing = document.documentElement.dataset.defaultEntrance === 'horizon'
+    && !location.hash && !query.has('modell') && !query.has('spur');
+  if (landing) open();
+  else fromAddress();
 }

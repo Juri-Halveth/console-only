@@ -5,6 +5,7 @@ These checks retain polling, preview isolation, text-only UI and accessibility
 contracts without requiring obsolete renderer bodies or explanatory comments.
 """
 from pathlib import Path
+from hashlib import sha256
 import re
 import shutil
 import subprocess
@@ -110,7 +111,9 @@ class KorridotUIStaticTests(unittest.TestCase):
             script = (fixture / 'docs/preview.js').read_text(encoding='utf-8')
             self.assertContains("connect-src 'none'", page)
             self.assertContains('DEMO · SYNTHETISCHE DATEN · KEINE LOKALEN DATEIEN', page)
-            self.assertContains('<script src="./preview.js"></script>', page)
+            for name in ('airlock.js', 'preview.js'):
+                version = sha256((fixture / 'docs' / name).read_bytes()).hexdigest()[:16]
+                self.assertContains(f'<script src="./{name}?v={version}"></script>', page)
             self.assertOmits('fetch(', script)
             self.assertOmits('setInterval(', script)
             imports = re.findall(r"import\(['\"]\./([^'\"]+\.mjs)['\"]\)", script)
