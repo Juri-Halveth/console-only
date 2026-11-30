@@ -1,5 +1,10 @@
 # Console Only · Console Zero
 
+Console Zero speichert ausgewählte Quellen auf deinem Rechner. Garden zeichnet die Programmläufe auf, die du über `./garden run` startest. Mit KORRIDOT kannst du gespeicherte Ereignisse räumlich erkunden.
+
+- **[KORRIDOT im Browser öffnen](https://juri-halveth.github.io/console-only/)**. Starte an der Flugschleuse zum Schwarzen Loch. Die [GG24-Zeitspur](https://juri-halveth.github.io/console-only/?spur=gg24) führt direkt zu öffentlichen Förderberichten und Transaktionsbelegen.
+- **[Garden lokal ausprobieren](#in-drei-minuten-ausprobieren)**. Lege mit Bash und Python einen Knoten an, zeichne einen eigenen Programmlauf auf und öffne dessen Ergebnis mit `./garden live`.
+- **[Materialmodell öffnen](https://juri-halveth.github.io/console-only/?modell=material)**. Beobachte die Bewegung von 960 Zellen und verändere ihre Kopplung in der Werkstatt. Das Modell rechnet mit dimensionslosen Größen.
 
 ## Materialintegration · 17.11.2026
 
