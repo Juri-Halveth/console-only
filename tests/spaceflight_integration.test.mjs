@@ -50,7 +50,7 @@ async function runtime({search='',instrument=false}={}) {
   }
   const get = id => nodes.get(id) || (nodes.set(id,element(id)),nodes.get(id));
   const document = {hidden:false,visibilityState:'visible',activeElement:null,
-    getElementById:get,createElement:element,
+    getElementById:get,createElement:element,querySelector:()=>null,
     addEventListener:(name,callback)=>listen('document',name,callback)};
   let nextFrame = noop, clock = 0;
   const requestAnimationFrame = fn => (nextFrame=fn,1);
@@ -134,6 +134,46 @@ test('funding route finishes module loading with simulation off and matching con
   assert.equal(r.get('materialControls').hidden,true);assert.equal(r.get('simulationPNG').disabled,true);
   assert.match(r.get('watchStatus').textContent,/Modell AUS/);
   assert.doesNotMatch(r.get('watchStatus').textContent,/wird geladen/);
+});
+
+test('manual controls immediately interrupt the GG24 timeline approach',async()=>{
+  const r=await runtime({search:'?spur=gg24'});
+  const lastRow=r.get('timeline').children.at(-1).children[0];
+  const camera=()=>r.probe.spaceflight().camera;
+  const selectRow=()=>{
+    r.key('Home');r.key('Home','keyup');
+    lastRow.onclick();
+    assert.equal(r.probe.snapshot().selected,'gg24-3');
+  };
+  r.key('g');r.key('g','keyup');
+  assert.equal(r.probe.route().autopilot,true);
+  lastRow.onclick();
+  assert.equal(r.probe.route().autopilot,false,'selecting a report releases the previous pilot');
+  r.step();
+  assert.ok(camera().z>0,'without manual input, the camera approaches the row');
+
+  for(const [key,axis] of [['ArrowRight','yaw'],['ArrowUp','pitch'],['d','x'],['e','y']]){
+    selectRow();
+    r.key(key);r.step();r.key(key,'keyup');
+    assert.ok(camera()[axis]>0,key+' must move its own axis in the first frame');
+    assert.equal(camera().z,0,key+' must release the automatic travel');
+  }
+
+  selectRow();
+  await r.emit('world','wheel',{deltaY:-100});
+  r.step();
+  assert.ok(camera().z<0,'reverse wheel input must move away from the destination');
+
+  selectRow();
+  const mouse={pointerType:'mouse',pointerId:1,button:0,clientX:200,clientY:100};
+  await r.emit('world','pointerdown',mouse);
+  r.step();
+  const approachZ=camera().z;
+  assert.ok(approachZ>0,'a mouse press alone must leave travel active for picking');
+  await r.emit('world','pointermove',{...mouse,clientX:300});
+  r.step();
+  assert.ok(camera().yaw<0,'a drag must turn the camera');
+  assert.equal(camera().z,approachZ,'a drag must take over the ongoing approach');
 });
 
 function importPacket(r,packet){

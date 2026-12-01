@@ -4,6 +4,12 @@
   // inhabit the same XYZ frame. T is the ORDER of recorded receipts, not invented data.
   const fundingRail=!!window.location?.search&&new URLSearchParams(window.location.search).get('spur')==='gg24';
   const canvas = document.getElementById('world');
+  let canvasInView = true;
+  if (typeof IntersectionObserver !== 'undefined') {
+    new IntersectionObserver(entries => {
+      canvasInView = entries[entries.length-1].isIntersecting;
+    }).observe(canvas);
+  }
   const shipStart = document.getElementById('shipStart');
   const shipThrottle = document.getElementById('shipThrottle');
   const shipSpeed = document.getElementById('shipSpeed');
@@ -790,10 +796,16 @@
     const focal=Math.min(width*.94,height*1.03)*lens;
     return {x:width*.5+hx*focal/depth,y:height*.5-hy*focal/depth,depth,scale:focal/depth};
   }
+  let sizeDirty = true;
+  const sizeObserver = typeof ResizeObserver === 'undefined' ? null :
+    new ResizeObserver(() => { sizeDirty = true; });
+  sizeObserver?.observe(canvas);
   function setCanvasSize() {
+    const dpr = Math.min(1.7, window.devicePixelRatio || 1);
+    if (sizeObserver && !sizeDirty && resolution === dpr) return;
     const box = canvas.getBoundingClientRect();
     const w = Math.max(1, Math.round(box.width)), h = Math.max(1, Math.round(box.height));
-    const dpr = Math.min(1.7, window.devicePixelRatio || 1);
+    sizeDirty = false;
     if (width === w && height === h && resolution === dpr && canvas.width) return;
     width = w; height = h; resolution = dpr;
     canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
@@ -1499,14 +1511,18 @@
     ctx.restore();
   }
   function drawScene() {
-    if (!ctx) return;
-    setCanvasSize();
+    if (!ctx) return false;
     if (shipMode && !shipStarted) {
       const [x,y,z] = horizonCenter();
       shipX=x; shipY=y; cameraZ=z-22;
     }
+    trackSpatialFrame();view = camera();
+    if (!observer.ready) observerHome();
+    updateSceneReadouts();
+    if (!canvasInView && recorder?.state !== 'recording') return false;
+    setCanvasSize();
     ctx.setTransform(resolution,0,0,resolution,0,0);
-    trackSpatialFrame();view = camera(); targets=[];
+    targets=[];
     if(spaceOptics){
       const center=interior?.center || horizonCenter();
       const rel=[center[0]-view.x,center[1]-view.y,center[2]-view.z];
@@ -1524,7 +1540,6 @@
       opticalState=spaceOptics.createOpticsState({beta:base.beta,axis:base.axis,
         lensAxis:apparent,lensRadius:radius,focusDistance:d,skyAxis:apparent,skyBend});
     }
-    if (!observer.ready) observerHome();
     let usingCosmos=false;
     const viewingPoint=pointView();
     if(cosmosRenderer&&cosmosEnabled&&!viewingPoint){
@@ -1577,16 +1592,21 @@
     drawable.sort((a,b)=>b.z-a.z);
     for (const d of drawable) d.draw();
     }
+    drawZoomWake();
+    captureRecordingFrame();
+    return true;
+  }
+  function updateSceneReadouts() {
     if (observerDetail) observerDetail.textContent = observerInfo();
     const behind=ordered.reduce((n,row,i)=>n+(zFor(i)<cameraZ?1:0),0);
     const speedText=btcFlight.active ? `BTC ×${speedLevels[speedIndex]}` :
       `×${speedLevels[speedIndex]} · WARP ${warpRampEnabled?currentRamp.toFixed(1)+'×':'AUS'}`;
-    coords.textContent=`X ${shipX.toFixed(1)} · Y ${shipY.toFixed(1)} · Z ${cameraZ.toFixed(1)} · ${Math.round(flightSpeed)} u/s · ${speedText} · ${fps||'…'} FPS · T ${behind}/${ordered.length}`;
-    if(interior)coords.textContent+=' · Innenraum · Schale '+interior.shell.toString()+' · Home zum Ausgang';
-    timeLabel.textContent=slider.value+' / '+ordered.length;
-    timeLabel.title=Number(slider.value)?ordered[Number(slider.value)-1].at:'';
-    drawZoomWake();
-    captureRecordingFrame();
+    let position=`X ${shipX.toFixed(1)} · Y ${shipY.toFixed(1)} · Z ${cameraZ.toFixed(1)} · ${Math.round(flightSpeed)} u/s · ${speedText} · ${fps||'…'} FPS · T ${behind}/${ordered.length}`;
+    if(interior)position+=' · Innenraum · Schale '+interior.shell.toString()+' · Home zum Ausgang';
+    if(coords.textContent!==position)coords.textContent=position;
+    const time=slider.value+' / '+ordered.length, stamp=ordered[Number(slider.value)-1]?.at||'';
+    if(timeLabel.textContent!==time)timeLabel.textContent=time;
+    if(timeLabel.title!==stamp)timeLabel.title=stamp;
   }
   function redraw() { drawScene(); }
   function refreshTimeline() {
@@ -1606,11 +1626,12 @@
     if (index<0||index>=ordered.length) return;
     interior=null;
     showEvidence(true);
-    auto=false;motion=false;updateMotionButton();
+    auto=false;motion=false;routeAutopilot=false;updateMotionButton();
     follow.setAttribute('aria-pressed','false');follow.textContent='○ Live folgen';
     slider.value=String(index+1); selected=ordered[index].key;
     targetZ=clamp(zFor(index)-18,0,maxTravel());
-    showDetail();drawScene();
+    // The animation loop paints the latest selection on the next display frame.
+    showDetail();
   }
   slider.addEventListener('input',()=>{
     if (!ordered.length) return;
@@ -1666,7 +1687,7 @@
     const mobile=window.matchMedia('(pointer: coarse)').matches;
     const next=clamp(lens*1.15**(direction*(mobile?touchGain:1)),.55,1.9);
     if(mobile) addZoomWake(Math.log(next/lens)*6);
-    lens=next;drawScene();
+    lens=next;
   }
   document.getElementById('zoomIn').onclick=()=>zoomLens(1);
   document.getElementById('zoomOut').onclick=()=>zoomLens(-1);
@@ -1874,6 +1895,7 @@
       const dx=p.x-pointerStart.x,dy=p.y-pointerStart.y;
       const gain=event.pointerType==='touch'?touchGain:1;
       if(Math.hypot(dx,dy)>6)dragged=true;
+      if(dragged)targetZ=null;
       if(pointerStart.mode==='pilot') steerTo(p);
       else if(dragged && btcFlight.active){
         btcFlight.orbitYaw=pointerStart.startBtcYaw-dx*.007*gain;
@@ -1898,7 +1920,8 @@
   canvas.addEventListener('lostpointercapture',cancelPointer);
   canvas.addEventListener('wheel',event=>{
     event.preventDefault();
-    if (shipMode) return;
+    if (shipMode || !event.deltaY) return;
+    targetZ=null;
     // Wheel contributes a decaying velocity impulse instead of stepping cameraZ.
     wheelImpulse=clamp(wheelImpulse+Math.sign(event.deltaY)*7,-25,25);
   },{passive:false});
@@ -1909,6 +1932,7 @@
     const key=event.key.length===1&&event.key!==' '?event.key.toLowerCase():event.key;
     if(!allowed.has(key))return;
     event.preventDefault();keys.add(key);
+    if(navigationKeys.includes(key))targetZ=null;
     if(event.repeat)return;
     if(key==='g'){routeAutopilot=!routeAutopilot;motion=routeAutopilot;if(routeAutopilot)targetZ=null;updateMotionButton();}
     else if(key==='r'){flightRouteVisible=!flightRouteVisible;}
@@ -1927,7 +1951,7 @@
       const p=targets.filter(p=>p.key!==CORE).sort((a,b)=>a.depth-b.depth)[0];
       if(p){selected=p.key;showDetail();}
     }
-    updateMotionButton();drawScene();
+    updateMotionButton();
   });
   canvas.addEventListener('keyup',event=>{
     const key=event.key.length===1&&event.key!==' '?event.key.toLowerCase():event.key;
@@ -1938,7 +1962,7 @@
     shipHeading=shipClimb=0;
     keys.clear();touches.clear();thrustHeld=false;pointerStart=null;releaseReverse();releaseBrake();
   });
-  window.addEventListener('resize',drawScene);
+  window.addEventListener('resize',()=>{sizeDirty=true;});
   document.addEventListener('visibilitychange',()=>{
     lastFrame=0;simulationLast=null;
     if(document.hidden){shipHeading=shipClimb=0;wakeStrength=0;thrustHeld=false;keys.clear();touches.clear();pointerStart=null;
@@ -2036,8 +2060,11 @@
     if(motion||thrustHeld||deformation||Math.abs(flightSpeed)>.1)phase+=dt*1000;
     fpsCounter++;if(!fpsLast)fpsLast=time;
     if(time-fpsLast>=700){fps=Math.round(fpsCounter*1000/(time-fpsLast));fpsCounter=0;fpsLast=time;}
-    const start=performance.now();drawScene();const renderMs=performance.now()-start;
-    if(renderMs>24)quality=.55;else if(renderMs<13)quality=Math.min(1,quality+.015);
+    const start=performance.now();
+    if(drawScene()){
+      const renderMs=performance.now()-start;
+      if(renderMs>24)quality=.55;else if(renderMs<13)quality=Math.min(1,quality+.015);
+    }
     requestAnimationFrame(animate);
   }
   updateMotionButton();

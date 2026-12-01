@@ -77,6 +77,55 @@ async function expectFlightFocus(page) {
   await page.waitForFunction(() => document.activeElement?.id === 'world');
 }
 
+async function checkFundingRedraws(page) {
+  const world = page.locator('#world');
+  const slider = page.locator('#timeSlider');
+  await world.scrollIntoViewIfNeeded();
+  await world.evaluate(canvas => {
+    const ctx = canvas.getContext('2d');
+    let textDraws = 0;
+    const fillText = ctx.fillText;
+    ctx.fillText = function (...args) {
+      textDraws++;
+      return fillText.apply(this, args);
+    };
+    // Measure visible drawing independently of the application's FPS and status labels.
+    window.gg24Drawing = {
+      count: () => textDraws,
+      waitFrames: async n => {
+        for (let i = 0; i < n; i++) await new Promise(resolve => requestAnimationFrame(resolve));
+      },
+    };
+  });
+  await page.waitForFunction(() => window.gg24Drawing.count() > 0);
+  const burst = await slider.evaluate(input => {
+    const before = window.gg24Drawing.count();
+    for (const value of ['1', '3', '2']) {
+      input.value = value;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    return { draws: window.gg24Drawing.count() - before, selected: window.__korridotProbe.snapshot().selected };
+  });
+  assert.equal(burst.draws, 0, 'scrubbing must not paint the canvas within input handlers');
+  assert.equal(burst.selected, 'gg24-1');
+  assert.equal(await page.locator('#detail h3').textContent(), await page.locator('[data-key="gg24-1"] strong').textContent());
+
+  await slider.scrollIntoViewIfNeeded();
+  await page.waitForFunction(() => document.querySelector('#world').getBoundingClientRect().bottom <= 0);
+  // Give IntersectionObserver a rendering opportunity before starting the count.
+  await page.evaluate(() => window.gg24Drawing.waitFrames(3));
+  const offscreenStart = await page.evaluate(() => window.gg24Drawing.count());
+  await slider.press('ArrowRight');
+  assert.equal(await slider.inputValue(), '3');
+  assert.equal(await page.evaluate(() => window.__korridotProbe.snapshot().selected), 'gg24-2');
+  assert.equal(await page.locator('#detail h3').textContent(), await page.locator('[data-key="gg24-2"] strong').textContent());
+  await page.evaluate(() => window.gg24Drawing.waitFrames(5));
+  assert.equal(await page.evaluate(() => window.gg24Drawing.count()), offscreenStart, 'offscreen workshop drew the GG24 scene');
+
+  await world.scrollIntoViewIfNeeded();
+  await page.waitForFunction(count => window.gg24Drawing.count() > count, offscreenStart);
+}
+
 async function main() {
   const server = http.createServer(serve);
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -213,6 +262,7 @@ async function main() {
         if (mode === 'off') {
           // This route opens the workshop once its funding reports have loaded.
           await page.waitForFunction(() => document.querySelector('#connection').textContent.includes('GG24'));
+          await checkFundingRedraws(page);
         } else {
           await page.locator('#workshopToggle').click();
         }
