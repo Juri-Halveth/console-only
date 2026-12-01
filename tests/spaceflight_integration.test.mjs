@@ -172,8 +172,12 @@ test('manual controls immediately interrupt the GG24 timeline approach',async()=
   assert.ok(approachZ>0,'a mouse press alone must leave travel active for picking');
   await r.emit('world','pointermove',{...mouse,clientX:300});
   r.step();
-  assert.ok(camera().yaw<0,'a drag must turn the camera');
+  assert.ok(Math.abs(camera().yaw+.32)<1e-8,'the next frame must show the full 100px drag');
   assert.equal(camera().z,approachZ,'a drag must take over the ongoing approach');
+  await r.emit('world','pointerup',{...mouse,clientX:300});
+  const heading=camera().yaw;
+  r.advance(.2);
+  assert.equal(camera().yaw,heading,'the view must stop turning when the pointer stops');
 });
 
 function importPacket(r,packet){

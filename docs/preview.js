@@ -1800,7 +1800,8 @@
     translateShip([distance*Math.sin(yawOffset)*cp,distance*Math.sin(pitchOffset),distance*Math.cos(yawOffset)*cp]);
   }
   function beginLook(id,p,mode) {
-    pointerStart={id,x:p.x,y:p.y,startYaw:targetYaw,startPitch:targetPitch,
+    const directLook=fundingRail&&mode==='look';
+    pointerStart={id,x:p.x,y:p.y,startYaw:directLook?yawOffset:targetYaw,startPitch:directLook?pitchOffset:targetPitch,
       startBtcYaw:btcFlight.orbitYaw,startBtcPitch:btcFlight.orbitPitch,mode,at:performance.now()};
     dragged=false;
   }
@@ -1904,6 +1905,9 @@
       else if(dragged){
         targetYaw=pointerStart.startYaw-dx*.0032*gain;
         targetPitch=clamp(pointerStart.startPitch+dy*.0026*gain,-1.48,1.48);
+        // The GG24 view follows the position of the held pointer on its next paint.
+        // Velocity-based pilot and keyboard steering still use their flight damping.
+        if(fundingRail){yawOffset=targetYaw;pitchOffset=targetPitch;}
       }
     }else{
       const hit=pick(p.x,p.y);
