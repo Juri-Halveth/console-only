@@ -7,6 +7,8 @@ function bindHorizonAirlock(entry, fly) {
   const label = door.querySelector('.airlock-label');
   const skip = door.querySelector('.airlock-skip');
   const message = door.querySelector('.airlock-message');
+  const letters = document.createTextNode('');
+  message.replaceChildren(letters);
   const reader = door.querySelector('.airlock-reader');
   const warning = 'FLIEGEN SIE NICHT IN DAS SCHWARZE LOCH; SONST KOMMEN SIE NICHT MEHR RAUS HAHA';
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -55,29 +57,30 @@ function bindHorizonAirlock(entry, fly) {
     if (audio && audio.state !== 'closed') audio.close().catch(() => {});
     audio = contactNoise = null;
     door.dataset.phase = 'done';
-    message.textContent = reader.textContent = '';
+    letters.data = reader.textContent = '';
     door.close();
     if (enterFlight) fly();
     else entry.focus({preventScroll: true});
   }
 
   function erase() {
-    door.dataset.phase = 'erasing';
-    const remaining = message.textContent.length - 1;
-    message.textContent = warning.slice(0, remaining);
+    const remaining = letters.length - 1;
+    letters.deleteData(remaining, 1);
     strike(true, remaining);
     timer = remaining ? setTimeout(erase, 12.5) : setTimeout(() => finish(true), 80);
   }
 
   function typeNext() {
-    door.dataset.phase = 'typing';
-    const count = message.textContent.length + 1;
+    const count = letters.length + 1;
     const letter = warning[count - 1];
-    message.textContent = warning.slice(0, count);
+    letters.appendData(letter);
     strike(false, count);
     if (count === warning.length) {
       door.dataset.phase = 'holding';
-      timer = setTimeout(erase, 1850);
+      timer = setTimeout(() => {
+        door.dataset.phase = 'erasing';
+        erase();
+      }, 1850);
     } else {
       timer = setTimeout(typeNext, letter === ';' ? 125 : 20 + (count % 4) * 4);
     }
@@ -103,12 +106,15 @@ function bindHorizonAirlock(entry, fly) {
     enableSound();
     reader.textContent = warning;
     if (reducedMotion.matches) {
-      message.textContent = warning;
+      letters.data = warning;
       door.dataset.phase = 'holding';
       strike(false, 0);
       timer = setTimeout(() => finish(true), 2850);
     } else {
-      timer = setTimeout(typeNext, 1550);
+      timer = setTimeout(() => {
+        door.dataset.phase = 'typing';
+        typeNext();
+      }, 1550);
     }
   };
   skip.onclick = () => finish(true);
