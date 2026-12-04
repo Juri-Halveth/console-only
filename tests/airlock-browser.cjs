@@ -144,6 +144,16 @@ async function main() {
     result.browser = browser.version();
     async function check(name, location, options, run) {
       const page = await browser.newPage(options);
+      await page.addInitScript(() => {
+        const getContext = HTMLCanvasElement.prototype.getContext;
+        window.flightGpuRequests = [];
+        HTMLCanvasElement.prototype.getContext = function(type, ...options) {
+          if (this.id === 'cosmos' && type === 'webgl2') {
+            window.flightGpuRequests.push({covered: document.querySelector('#airlock')?.open === true});
+          }
+          return getContext.call(this, type, ...options);
+        };
+      });
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
       await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
@@ -183,6 +193,9 @@ async function main() {
       assert.ok(opened[0] < shut[0] - 10 && opened[1] > shut[1] + 10, 'both door halves must visibly move apart');
       await page.screenshot({ path: path.join(output, 'FLUGTOR_WARNUNG.png') });
       await expectFlightFocus(page);
+      await page.waitForFunction(() => window.flightGpuRequests.length > 0);
+      assert.equal(await page.evaluate(() => window.flightGpuRequests.some(request => request.covered)), false,
+        'GPU initialization must wait until the flight is visible');
       const { phases, lines } = await page.evaluate(() => window.airlockTestTrace);
       assert.deepEqual(phases, ['closed', 'opening', 'typing', 'holding', 'erasing', 'done']);
       assert.equal(lines[0], '');

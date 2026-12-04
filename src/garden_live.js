@@ -64,6 +64,13 @@
       const module=await import('./cosmos_renderer.mjs');
       if(generation!==rendererGeneration)return;
       cosmosModule=module;
+      // The shaders and star buffers serve the flight. Let the door animate
+      // uninterrupted and present the first visible frame before requesting WebGL.
+      while (flightDoor?.open) {
+        await new Promise(resolve => flightDoor.addEventListener('close', resolve, {once:true}));
+        await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
+        if (generation !== rendererGeneration) return;
+      }
       if(cosmosRenderer)cosmosRenderer.dispose();
       cosmosRenderer=null;
       cosmosRenderer=cosmosCanvas?module.createCosmosRenderer(cosmosCanvas):null;
