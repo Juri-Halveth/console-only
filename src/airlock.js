@@ -12,10 +12,10 @@ function bindHorizonAirlock(entry, fly) {
   const reader = door.querySelector('.airlock-reader');
   const warning = 'FLIEGEN SIE NICHT IN DAS SCHWARZE LOCH; SONST KOMMEN SIE NICHT MEHR RAUS HAHA';
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-  let timer, audio, contactNoise;
+  let timer, warmFrame, warmTimer, audio, contactNoise;
 
-  function enableSound() {
-    // Audio is unlocked on the red button's user gesture, including on touch devices.
+  function prepareSound() {
+    if (audio) return;
     try {
       const Audio = window.AudioContext || window.webkitAudioContext;
       if (!Audio) return;
@@ -27,7 +27,6 @@ function bindHorizonAirlock(entry, fly) {
         state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
         samples[i] = state / 2147483648 - 1;
       }
-      audio.resume().catch(() => {});
     } catch {
       // The door and all controls work when audio is unavailable.
     }
@@ -54,6 +53,8 @@ function bindHorizonAirlock(entry, fly) {
   function finish(enterFlight) {
     if (!door.open) return;
     clearTimeout(timer);
+    cancelAnimationFrame(warmFrame);
+    clearTimeout(warmTimer);
     if (audio && audio.state !== 'closed') audio.close().catch(() => {});
     audio = contactNoise = null;
     door.dataset.phase = 'done';
@@ -94,6 +95,13 @@ function bindHorizonAirlock(entry, fly) {
     skip.hidden = true;
     door.showModal();
     trigger.focus({preventScroll: true});
+    // Let the closed door paint before preparing the contact sound. Playback is
+    // unlocked only by the red button. An immediate click also works.
+    warmFrame = requestAnimationFrame(() => {
+      warmTimer = setTimeout(() => {
+        if (door.open && door.dataset.phase === 'closed') prepareSound();
+      }, 0);
+    });
   }
 
   trigger.onclick = () => {
@@ -103,7 +111,8 @@ function bindHorizonAirlock(entry, fly) {
     label.textContent = 'Entriegelt';
     skip.hidden = false;
     skip.focus({preventScroll: true});
-    enableSound();
+    prepareSound();
+    audio?.resume().catch(() => {});
     reader.textContent = warning;
     if (reducedMotion.matches) {
       letters.data = warning;
