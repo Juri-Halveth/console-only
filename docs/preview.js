@@ -4,6 +4,7 @@
   // inhabit the same XYZ frame. T is the ORDER of recorded receipts, not invented data.
   const fundingRail=!!window.location?.search&&new URLSearchParams(window.location.search).get('spur')==='gg24';
   const canvas = document.getElementById('world');
+  const flightDoor = document.getElementById('airlock');
   let canvasInView = true;
   if (typeof IntersectionObserver !== 'undefined') {
     new IntersectionObserver(entries => {
@@ -1510,8 +1511,11 @@
     ctx.beginPath();ctx.ellipse(0,0,r*1.65,r*.16,0,0,Math.PI);ctx.stroke();
     ctx.restore();
   }
+  function flightIsCovered() {
+    return flightDoor?.open === true && recorder?.state !== 'recording';
+  }
   function drawScene() {
-    if (!ctx) return false;
+    if (!ctx || flightIsCovered()) return false;
     if (shipMode && !shipStarted) {
       const [x,y,z] = horizonCenter();
       shipX=x; shipY=y; cameraZ=z-22;
@@ -1972,7 +1976,19 @@
     if(document.hidden){shipHeading=shipClimb=0;wakeStrength=0;thrustHeld=false;keys.clear();touches.clear();pointerStart=null;
       releaseReverse();releaseBrake();}
   });
+  let sceneFrame = null;
+  function scheduleScene() {
+    if (sceneFrame === null && !flightIsCovered()) sceneFrame = requestAnimationFrame(animate);
+  }
+  flightDoor?.addEventListener('close', () => {
+    lastFrame = 0;
+    simulationLast = null;
+    fpsLast = fpsCounter = 0;
+    scheduleScene();
+  });
   function animate(time) {
+    sceneFrame = null;
+    if (flightIsCovered()) return;
     if(simulationMode==='doppelacht'&&Number.isFinite(materialView.distance)&&
        (navigationKeys.some(key=>keys.has(key))||thrustHeld||reverseHeld||motion||routeAutopilot||btcFlight.active||evidenceVisible)){
       approach.stop();delete materialView.distance;spatialTools.meter(undefined);
@@ -1980,7 +1996,7 @@
     simulationTick(time);
     const dt=lastFrame?clamp((time-lastFrame)/1000,0,.05):0;
     lastFrame=time;
-    if(document.hidden){requestAnimationFrame(animate);return;}
+    if(document.hidden){scheduleScene();return;}
     wakeStrength *= Math.exp(-4 * dt);
     if (wakeStrength >= .012) wakePhase = (wakePhase + dt * .65) % 1;
     applyPinch();
@@ -1993,7 +2009,7 @@
       btcTick(dt);opticalBeta*=Math.exp(-dt*6);
       fpsCounter++;if(!fpsLast)fpsLast=time;
       if(time-fpsLast>=700){fps=Math.round(fpsCounter*1000/(time-fpsLast));fpsCounter=0;fpsLast=time;}
-      phase+=dt*350;drawScene();requestAnimationFrame(animate);return;
+      phase+=dt*350;drawScene();scheduleScene();return;
     }
     if(routeAutopilot && (keys.has('ArrowLeft')||keys.has('ArrowRight')||keys.has('ArrowUp')||keys.has('ArrowDown')||keys.has('s'))){routeAutopilot=false;motion=false;}
     routeSteering(dt);
@@ -2069,11 +2085,11 @@
       const renderMs=performance.now()-start;
       if(renderMs>24)quality=.55;else if(renderMs<13)quality=Math.min(1,quality+.015);
     }
-    requestAnimationFrame(animate);
+    scheduleScene();
   }
   updateMotionButton();
   redraw();
-  requestAnimationFrame(animate);
+  scheduleScene();
   // A read-only geometry probe for local reproducible interaction tests.
   window.__korridotProbe=Object.freeze({
     drift:()=>driftImages.map(image=>({...image})),

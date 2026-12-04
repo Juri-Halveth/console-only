@@ -31,7 +31,13 @@ async function observeGate(page) {
   await page.evaluate(() => {
     const dialog = document.querySelector('#airlock');
     const line = dialog.querySelector('.airlock-message');
-    const states = { phases: [], lines: [] };
+    const states = { phases: [], lines: [], coveredWorldDraws: 0 };
+    const ctx = document.querySelector('#world').getContext('2d');
+    const setTransform = ctx.setTransform;
+    ctx.setTransform = function (...args) {
+      if (dialog.open) states.coveredWorldDraws++;
+      return setTransform.apply(this, args);
+    };
     function record() {
       if (states.phases.at(-1) !== dialog.dataset.phase) states.phases.push(dialog.dataset.phase);
       if (states.lines.at(-1) !== line.textContent) states.lines.push(line.textContent);
@@ -172,6 +178,8 @@ async function main() {
       await page.keyboard.press('Enter');
       await page.waitForFunction(expected => document.querySelector('#airlock .airlock-message').textContent === expected, message);
       const opened = await shutters(page);
+      assert.equal(await page.evaluate(() => window.airlockTestTrace.coveredWorldDraws), 0,
+        'the covered flight canvas should stay idle during opening and typing');
       assert.ok(opened[0] < shut[0] - 10 && opened[1] > shut[1] + 10, 'both door halves must visibly move apart');
       await page.screenshot({ path: path.join(output, 'FLUGTOR_WARNUNG.png') });
       await expectFlightFocus(page);
