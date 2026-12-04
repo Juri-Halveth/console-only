@@ -5,6 +5,12 @@
   const fundingRail=!!window.location?.search&&new URLSearchParams(window.location.search).get('spur')==='gg24';
   const canvas = document.getElementById('world');
   const flightDoor = document.getElementById('airlock');
+  async function waitForVisibleFlight() {
+    while (flightDoor?.open) {
+      await new Promise(resolve => flightDoor.addEventListener('close', resolve, {once:true}));
+      await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
+    }
+  }
   let canvasInView = true;
   if (typeof IntersectionObserver !== 'undefined') {
     new IntersectionObserver(entries => {
@@ -66,11 +72,8 @@
       cosmosModule=module;
       // The shaders and star buffers serve the flight. Let the door animate
       // uninterrupted and present the first visible frame before requesting WebGL.
-      while (flightDoor?.open) {
-        await new Promise(resolve => flightDoor.addEventListener('close', resolve, {once:true}));
-        await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
-        if (generation !== rendererGeneration) return;
-      }
+      if (flightDoor?.open) await waitForVisibleFlight();
+      if (generation !== rendererGeneration) return;
       if(cosmosRenderer)cosmosRenderer.dispose();
       cosmosRenderer=null;
       cosmosRenderer=cosmosCanvas?module.createCosmosRenderer(cosmosCanvas):null;
@@ -344,7 +347,8 @@
     syncMaterialControls();
     syncRecordingState();simulationStatus();drawScene();
   }
-  import('./simulation_models.mjs').then(api=>{
+  import('./simulation_models.mjs').then(async api=>{
+    if (flightDoor?.open) await waitForVisibleFlight();
     simulationAPI=api;setupSpatialTools();
     if(simulationMode!=='off')resetSimulation();
     else{syncMaterialControls();simulationStatus();}

@@ -145,6 +145,19 @@ async function main() {
     async function check(name, location, options, run) {
       const page = await browser.newPage(options);
       await page.addInitScript(() => {
+        window.airlockAudio = {available:typeof window.AudioContext === 'function', prepared:[], resumed:[]};
+        if (window.airlockAudio.available) {
+          window.AudioContext = class extends window.AudioContext {
+            constructor(...options) {
+              super(...options);
+              window.airlockAudio.prepared.push(document.querySelector('#airlock').dataset.phase);
+            }
+            resume() {
+              window.airlockAudio.resumed.push(document.querySelector('#airlock').dataset.phase);
+              return super.resume();
+            }
+          };
+        }
         const getContext = HTMLCanvasElement.prototype.getContext;
         window.flightGpuRequests = [];
         HTMLCanvasElement.prototype.getContext = function(type, ...options) {
@@ -237,6 +250,26 @@ async function main() {
       });
       return { redPixels, phases, typedPrefixes: full, erasedPrefixes: lines.length - 1 - full,
         shutterCenters: { shut, opened }, interior, xAfterThrust: displaced };
+    });
+
+    await check('Kaltstart auf der öffentlichen Startseite', '', {viewport: {width: 1440, height: 900}}, async page => {
+      const gate = page.locator('#airlock');
+      await page.waitForFunction(() => !window.airlockAudio.available || window.airlockAudio.prepared.length > 0);
+      assert.deepEqual(await page.evaluate(() => window.airlockAudio.resumed), []);
+      await gate.locator('.airlock-trigger').click();
+      await page.waitForFunction(() => document.querySelector('#airlock').dataset.phase === 'holding');
+      assert.equal(await page.evaluate(() => window.__korridotProbe.simulation().state), null);
+      assert.deepEqual(await page.evaluate(() => window.flightGpuRequests), []);
+      await gate.locator('.airlock-skip').click();
+      await expectFlightFocus(page);
+      await page.waitForFunction(() => window.__korridotProbe.simulation().state !== null && window.flightGpuRequests.length > 0);
+      assert.ok(await page.evaluate(() => window.flightGpuRequests.every(request => !request.covered)));
+      const sound = await page.evaluate(() => window.airlockAudio);
+      if (sound.available) {
+        assert.deepEqual(sound.prepared, ['closed']);
+        assert.deepEqual(sound.resumed, ['opening']);
+      }
+      return {modelStartedInFlight: true, gpuRequestedInFlight: true};
     });
 
     await check('Direktlink, Abbruch, Wiederöffnung und Escape', '#horizon', {}, async page => {
