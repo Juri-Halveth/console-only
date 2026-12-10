@@ -74,7 +74,10 @@ class LocalContractTests(unittest.TestCase):
  def test_repo_adapter_precedes_delivery_copy(self):
   repo_adapter=self.repo/'tools/qwen/HALVETH-Qwen-NOVA-v3.sh';repo_adapter.parent.mkdir(parents=True);write_fixture(repo_adapter,'repo version')
   delivered=self.package/'adapter/HALVETH-Qwen-NOVA-v3.sh';delivered.parent.mkdir(parents=True);write_fixture(delivered,'delivery version')
-  with patch.object(h,'HERE',self.package):self.assertEqual(h.default_adapter(self.args),repo_adapter)
+  with patch.object(h,'HERE',self.package):selected=h.default_adapter(self.args)
+  # Windows runners may expose the same temporary folder via its 8.3 alias.
+  self.assertTrue(selected.samefile(repo_adapter))
+  self.assertFalse(selected.samefile(delivered))
  def test_valid_test_summary(self):self.assertEqual(self.contract_response(self.summary()),0)
  def test_incomplete_summary_rejected(self):self.assertNotEqual(self.contract_response({'complete':True,'success':True}),0)
  def test_multiple_summaries_rejected(self):self.assertNotEqual(self.contract_response(self.summary(),self.summary()),0)
