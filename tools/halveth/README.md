@@ -1,6 +1,6 @@
 # HALVETH lokal: Schritt für Schritt ohne ChatGPT im laufenden Betrieb
 
-**Stand: 9. Dezember 2026.** Dieser Ablauf benutzt deine vorhandene Bash,
+**Stand: 10. Dezember 2026.** Dieser Ablauf benutzt deine vorhandene Bash,
 Python, Git, Garden, Ollama/Qwen und NOVA. ChatGPT und eine Cloud-LLM-API sind
 keine Laufzeitabhängigkeiten. GitHub wird für ausdrücklich aufgerufene
 Remote-Abfragen, Pushes und Pull Requests benötigt. Lokales Git, die
@@ -11,6 +11,45 @@ Der Einstieg ist `HALVETH-LOKAL.sh`. Der Python-Teil erledigt die vorhandenen
 Datei-, JSON-, Hash- und Prozessaufgaben. Bash bleibt die Bedienoberfläche;
 der mathematische Rechenkern wird dadurch nicht in fehleranfällige Shell-
 Arithmetik umgeschrieben.
+
+## Öffentlicher Checkout
+
+Aus dem Wurzelverzeichnis dieses bereits geklonten Repositorys:
+
+```bash
+bash tools/halveth/HALVETH-LOKAL.sh --repo "$PWD" status
+```
+
+Dieser vorhandene Einstieg erkennt den Modus `VERSIONED_ENTRY` und benutzt
+den Adapter unter `tools/qwen/`. `status` meldet vorhandene und fehlende
+Originale und Modellkonfiguration; es startet keinen Modelllauf.
+Ein fehlendes privates Q7-Archiv ist bei einem öffentlichen Clone erwartbar.
+Der globale `halveth`-Router wird nicht umgestellt.
+
+Mit vorhandenem Node, Python und Bash lässt sich der Flugtor-Vertrag prüfen:
+
+```bash
+bash garden flugtor --pruefen
+```
+
+Die lokalen Browseransichten starten weiterhin mit `bash garden flugtor --port 0`
+oder `bash garden live`. Der Server läuft im Terminal, bis du ihn mit Strg+C
+beendest. Für die öffentlichen Adaptertests und den vollständigen lokalen Test
+mit externem Originalarchiv gelten die Befehle in
+[Qwen/NOVA-Adapter](../qwen/README.md). Der Volltest benötigt die expliziten
+Optionen `--sync-core` und `--q7-bundle`, wenn die Originale außerhalb der
+voreingestellten Paketpfade liegen.
+
+## Historischer Lieferpaket-Ablauf vom 9.12.2026
+
+Die folgenden nummerierten Abschnitte bewahren den damaligen lokalen Ablauf.
+`forschung-pruefen`, `forschung-tests`, `vorbereiten` und
+`integration-fortsetzen` benötigen dessen externe Paketdateien und gebundene
+Basis. Sie sind keine Installation oder Aktualisierung eines bereits
+veröffentlichten GitHub-Checkouts. Auch der ältere Statushinweis
+„pruefen; danach vorbereiten“ bezieht sich auf diesen Lieferpaket-Ablauf.
+Die Versions- und Sichtfix-Abnahme dieses Quellstands steht in der
+[Haupt-README](../../README.md#sichtfix-und-abnahme).
 
 ## 1. Was du für welchen Schritt brauchst
 

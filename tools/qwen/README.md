@@ -69,11 +69,22 @@ den bestehenden Garden-Job. Historische private Messungen bleiben im lokalen For
 Die öffentlichen Beispiele und Tests sind kein allgemeiner Nachweis von Lernen
 oder einer bestimmten Beschleunigung.
 
-## Stand der Integration
+## Stand der Integration · 10.12.2026
 
-Diese Dateien und die begleitenden Patches sind eine geprüfte Integrationsvorlage.
-Die aktuelle private Windows-Arbeitskopie, deren Router, Modellmessungen und
-NOVA-Speicher müssen lokal eingebunden werden. Automatisches Committen, Pushen,
-Ändern von Branch-Regeln oder Veröffentlichen privater Belege ist nicht Teil
-dieser Prüfung. Erforderliche GitHub-Checks sollten nach dem tatsächlichen
-erfolgreichen PR-Lauf anhand ihrer angezeigten Namen eingerichtet werden.
+Der Adapter, der Vertragswächter und die Beispiele sind versionierter
+Bestand dieses Repositorys. Der lokale Einstieg liegt unter
+[`tools/halveth/HALVETH-LOKAL.sh`](../halveth/HALVETH-LOKAL.sh);
+[Bedienung aus dem öffentlichen Checkout](../halveth/README.md#öffentlicher-checkout).
+Er wählt diesen Adapter bevorzugt vor älteren Dateien in Downloads.
+`sources.lock.json` bindet die Fassung
+`2026-12-10.q7-sync-equivalence-rules.public-config.1` an ihre exakten Bytes.
+
+Die bestehende private Windows-Arbeitskopie, der globale Router und echte
+Modellmessungen werden dadurch nicht automatisch migriert. NOVA wird über
+`HALVETH_NOVA_CATALOG` mit dem bereits vorhandenen lokalen Katalog verbunden.
+Die Offline-Vertragsprüfungen verändern diese Konfiguration nicht und lösen
+weder Commit, Push noch eine Veröffentlichung privater Belege aus.
+
+Die [lokale Sichtfix-Abnahme](../../README.md#sichtfix-und-abnahme) gehört zum
+angegebenen Ausgangsbaum. Der tatsächliche Veröffentlichungscommit, seine
+GitHub-Prüfungen und die Pages-Auslieferung sind davon getrennt nachzuweisen.
