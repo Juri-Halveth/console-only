@@ -40,6 +40,62 @@ mit externem Originalarchiv gelten die Befehle in
 Optionen `--sync-core` und `--q7-bundle`, wenn die Originale außerhalb der
 voreingestellten Paketpfade liegen.
 
+## NOVA-Review und Matheurteil
+
+Dieser Quellstand bindet die vorhandenen Qwen-Fragen und Codevorschläge
+optional an einen explizit freigegebenen Lernbeleg. Kein privater Standardpfad,
+keine fest eingetragene persönliche Quellen-ID. Setze die folgenden Variablen
+nur in deiner lokalen Shell; die Beispielwerte sind Platzhalter und müssen
+auf vorhandene, von dir geprüfte Quellen zeigen. Unter Windows absolute
+native Pfade (z.B. `cygpath -am`) verwenden.
+
+```bash
+export HALVETH_NOVA_CATALOG='/lokal/vorhandener/source_catalog'
+export HALVETH_NOVA_SOURCE='/lokal/gepruefte/nova'
+export HALVETH_REVIEW_SHA256='<sha256-des-freigegebenen-lokalen-belegs>'
+export HALVETH_REVIEW_LOG_DIR='/lokal/vorhandene-private-belege'
+```
+
+Quelle, Tag, Schema und Bedingungen: [Qwen/NOVA-Adapter](../qwen/README.md#freigegebene-nova-lernbelege-als-kontext).
+Mit gesetztem Review-Digest verwendet `frage` den direkt gebundenen Adapter,
+ohne einen neuen Garden-Knoten zu erzeugen. Ohne Review-Digest bleibt der
+bisherige Garden-Pfad unverändert.
+
+```bash
+bash tools/halveth/HALVETH-LOKAL.sh --repo "$PWD" frage 'Welche Annahmen fehlen?'
+bash tools/halveth/HALVETH-LOKAL.sh --repo "$PWD" vorschlag --nova-review \
+  --auftrag 'Nur einen Kommentar zum bestehenden Test ergänzen.' \
+  --datei tests/test_qwen_contract_gate.py
+```
+
+Der Vorschlagsweg prüft den NOVA-Kontext erneut nach der Modellantwort,
+bindet Anfrage, Modellantwort und Vorschlagsbeleg per Hash und verwendet
+weiter den bisherigen Patchvertrag. `PATCH_APPLIES_NOT_TESTED` ist keine
+fachliche Freigabe und führt zu keiner automatischen Codeübernahme. Der
+globale lokale Router wird nicht durch den öffentlichen Checkout verändert.
+Belege und tatsächliche Fragen bleiben außerhalb der Veröffentlichung.
+
+Die deterministische Mathematikprüfung braucht für `--demo`, `--input`
+und eine bereits vorliegende `--antwort` weder NOVA noch Ollama. Sie benutzt
+die vorhandenen exakten Rechenfunktionen des gebundenen Adapters. Nur
+`--qwen` benötigt die explizite NOVA-Konfiguration und den vorhandenen
+lokalen gepinnten Modellstand. Der Prüfer unterstützt rationale Polynomwerte
+an einem Punkt, begrenzte ganzzahlige Kongruenzen und rationale lineare
+Funktionale. Er akzeptiert ausschließlich die strukturierte Eingabe
+`halveth.math.judgment.v1`, keine beliebigen Freitextbeweise.
+
+```bash
+bash tools/halveth/HALVETH-LOKAL.sh --repo "$PWD" matheurteil --demo
+bash tools/halveth/HALVETH-LOKAL.sh --repo "$PWD" matheurteil --demo --qwen
+```
+
+Der Prüfer unterscheidet Urteil und strukturierte Belege. Ein Exitcode 1
+kann einen korrekt erkannten Modellwiderspruch bezeichnen; der JSON-Beleg
+nennt den jeweiligen Status. `AGREES_WITH_REFERENCE` bestätigt nur die
+konkreten Angaben im Vertrag. Die Beispieldemo ist kein allgemeiner
+Blindtest und kein Nachweis verbesserten Modelllernens. Bei reiner
+Berechnung wird NOVA nicht gelesen und sein Zustand nicht bewertet.
+
 ## Historischer Lieferpaket-Ablauf vom 9.12.2026
 
 Die folgenden nummerierten Abschnitte bewahren den damaligen lokalen Ablauf.
@@ -137,7 +193,7 @@ neue Einstieg erfindet daher keine automatische Routermigration.
 bash "$halveth_start" --repo "$halveth_repo" pruefen
 ```
 
-Die öffentliche Fassung mit expliziter Katalogkonfiguration enthält **57 Tests**.
+Die öffentliche Fassung mit expliziter Katalogkonfiguration enthält **60 Tests**.
 Erwartet wird `VOLLSTAENDIGER VERTRAG: PASS`, ohne ausgelassene Prüfungen.
 Der Original-SYNC-Kern und das Original-Q7-Archiv werden per Hash gebunden.
 Der Lauf verwendet simulierte Modell-/NOVA-Antworten; er braucht keine GPU

@@ -2,9 +2,10 @@
   "schema": "halveth.qwen.sources.v1",
   "adapter": {
     "path": "tools/qwen/HALVETH-Qwen-NOVA-v3.sh",
-    "sha256": "3d800312f169a1b6ac08d8de9f28a2909decf6a7fb61ec88e6ac629520beec39",
-    "version": "2026-12-10.q7-sync-equivalence-rules.public-config.1",
+    "sha256": "1fc4f9675d832601c15e7a8c5861c14cce9fce783fe568dc8b133d4f297f2871",
+    "version": "2026-12-10.q7-sync-equivalence-rules.review.2",
     "predecessors": [
+      "3d800312f169a1b6ac08d8de9f28a2909decf6a7fb61ec88e6ac629520beec39",
       "ff0d583d0979d78563a5b926ad2f19a379c296fd9e5924b8722f52f847e92419",
       "4db66b68ea0e92523d9dfc86a18b3660e920bcb71a2a70af6831f3a8e9b96f38"
     ]

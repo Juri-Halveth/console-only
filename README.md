@@ -50,6 +50,11 @@ diesem Checkout. Das private Lieferpaket vom 9.12. ist nur für die dort
 gekennzeichneten Forschungs- und historischen Integrationsschritte nötig.
 Der [Qwen-Vertrag](tools/qwen/README.md) beschreibt öffentliche und vollständige
 Offline-Prüfung sowie die ausdrücklich konfigurierte NOVA-Anbindung.
+Die lokale [Review- und Mathematik-Gegenprüfung](tools/halveth/README.md#nova-review-und-matheurteil)
+bindet freigegebene Lernbelege an Fragen und Vorschläge und vergleicht
+strukturierte Modellurteile mit exakter Mathematik. Sie ist keine allgemeine
+KI-Vertrauens- oder Beweisinstanz. Persönliche Lernbelege und Modellantworten
+bleiben lokal.
 
 ## Materialintegration · 17.11.2026
 
