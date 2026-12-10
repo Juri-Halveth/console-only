@@ -6,3 +6,14 @@ __pycache__/
 
 # Reproducible, synthetic local test measurements.
 evidence/
+
+# Local-only research inputs and credentials; the release allowlist is separate.
+/originals/
+/research/
+/private/
+/.nova/
+/.qwen-research/
+/.halveth-local-runs/
+/.env
+/.env.*
+/assss

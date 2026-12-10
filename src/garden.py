@@ -355,6 +355,9 @@ def main(argv=None, root=None):
     flight_options.add_argument('--port', type=int, default=0, help='Lokaler Port (0 wählt einen freien Port)')
     flight_options.add_argument('--pruefen', action='store_true', help='Flugmodule und optische Gegenproben lokal prüfen')
     sub.add_parser('status'); sub.add_parser('verify'); sub.add_parser('render'); sub.add_parser('open')
+    p = sub.add_parser('traceback', help='Lokale Tracebacks analysieren')
+    p.add_argument('receipt_id', nargs='?')
+    p.add_argument('--limit', type=int, default=10)
     args = parser.parse_args(argv)
     root = root or Path(__file__).resolve().parents[1]
     try:
@@ -384,13 +387,18 @@ def main(argv=None, root=None):
                         raise ValueError(f'{asset}: Vorschau weicht von der Quelle ab')
                 print('Sieben Flugmodule stimmen bytegenau mit der Vorschau überein.', flush=True)
                 return subprocess.run(['node', '--test', 'tests/space_optics.test.mjs',
-                                       'tests/horizon_space.test.mjs', 'tests/drift_field.test.mjs'],
+                                       'tests/horizon_space.test.mjs', 'tests/drift_field.test.mjs',
+                                       'tests/geometry_occlusion.test.mjs'],
                                       cwd=root).returncode
             from garden_live import serve
             port = getattr(args, 'port', 0)
             if not 0 <= port <= 65535:
                 parser.error('Port muss zwischen 0 und 65535 liegen')
             serve(root, read, store, flight_preview=args.action == 'flugtor', port=port)
+        elif args.action == 'traceback':
+            from garden_live import traceback_report
+            report = traceback_report(root, read, store, args.receipt_id, args.limit)
+            print(json.dumps(report, ensure_ascii=True, indent=2))
         elif args.action == 'status': status(root)
         elif args.action == 'verify':
             items = read(root)

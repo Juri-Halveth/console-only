@@ -1,0 +1,751 @@
+{
+  "cases": [
+    {
+      "facts": {
+        "coverage": "exact",
+        "proposal": [
+          [
+            "A",
+            "45"
+          ],
+          [
+            "B",
+            "44"
+          ]
+        ],
+        "reference": [
+          [
+            "A",
+            "45"
+          ],
+          [
+            "B",
+            "44"
+          ]
+        ],
+        "reference_origin": "independent"
+      },
+      "id": "coupled",
+      "rule": "relationen"
+    },
+    {
+      "facts": {
+        "coverage": "exact",
+        "proposal": [
+          [
+            "A",
+            "44"
+          ],
+          [
+            "A",
+            "45"
+          ],
+          [
+            "B",
+            "44"
+          ],
+          [
+            "B",
+            "45"
+          ]
+        ],
+        "reference": [
+          [
+            "A",
+            "45"
+          ],
+          [
+            "B",
+            "44"
+          ]
+        ],
+        "reference_origin": "independent"
+      },
+      "id": "invented_product",
+      "rule": "relationen"
+    },
+    {
+      "facts": {
+        "coverage": "exact",
+        "proposal": [
+          [
+            "A",
+            "45"
+          ]
+        ],
+        "reference": [
+          [
+            "A",
+            "45"
+          ],
+          [
+            "B",
+            "44"
+          ]
+        ],
+        "reference_origin": "independent"
+      },
+      "id": "missing_pair",
+      "rule": "vollstaendigkeit"
+    },
+    {
+      "facts": {
+        "coverage": "unknown",
+        "proposal": [
+          [
+            "A",
+            "45"
+          ],
+          [
+            "B",
+            "44"
+          ]
+        ],
+        "reference": [
+          [
+            "A",
+            "45"
+          ],
+          [
+            "B",
+            "44"
+          ]
+        ],
+        "reference_origin": "independent"
+      },
+      "id": "unknown_reference",
+      "rule": "vollstaendigkeit"
+    },
+    {
+      "facts": {
+        "coverage": "exact",
+        "proposal": [
+          [
+            "A",
+            "45"
+          ],
+          [
+            "B",
+            "44"
+          ]
+        ],
+        "reference": [
+          [
+            "A",
+            "45"
+          ],
+          [
+            "B",
+            "44"
+          ]
+        ],
+        "reference_origin": "model"
+      },
+      "id": "model_reference",
+      "rule": "vollstaendigkeit"
+    },
+    {
+      "facts": {
+        "coverage": "exact",
+        "proposal": [
+          [
+            "A",
+            "45"
+          ],
+          [
+            "B",
+            "44"
+          ]
+        ],
+        "reference": [
+          [
+            "A",
+            "45"
+          ],
+          [
+            "B",
+            "44"
+          ]
+        ],
+        "reference_origin": "unknown"
+      },
+      "id": "unknown_origin",
+      "rule": "vollstaendigkeit"
+    },
+    {
+      "facts": {
+        "coverage": "exact",
+        "domain": "q7-window",
+        "operation": "q7-block",
+        "pairs": [
+          [
+            {
+              "state": "KNOWN",
+              "value": "A"
+            },
+            {
+              "state": "KNOWN",
+              "value": "0101101"
+            }
+          ],
+          [
+            {
+              "state": "KNOWN",
+              "value": "B"
+            },
+            {
+              "state": "KNOWN",
+              "value": "0101100"
+            }
+          ]
+        ]
+      },
+      "id": "q7_invariant",
+      "rule": "invariante"
+    },
+    {
+      "facts": {
+        "coverage": "exact",
+        "domain": "q7-window",
+        "operation": "q7-block",
+        "pairs": [
+          [
+            {
+              "state": "KNOWN",
+              "value": "A"
+            },
+            {
+              "state": "KNOWN",
+              "value": "1111111"
+            }
+          ],
+          [
+            {
+              "state": "KNOWN",
+              "value": "B"
+            },
+            {
+              "state": "KNOWN",
+              "value": "1111111"
+            }
+          ]
+        ]
+      },
+      "id": "q7_boundary",
+      "rule": "invariante"
+    },
+    {
+      "facts": {
+        "coverage": "exact",
+        "domain": "Q",
+        "operation": "product",
+        "pairs": [
+          [
+            {
+              "state": "KNOWN",
+              "value": "0"
+            },
+            {
+              "state": "UNKNOWN",
+              "value": null
+            }
+          ]
+        ]
+      },
+      "id": "zero_unknown",
+      "rule": "invariante"
+    },
+    {
+      "facts": {
+        "coverage": "unknown",
+        "domain": "Q",
+        "operation": "product",
+        "pairs": [
+          [
+            {
+              "state": "KNOWN",
+              "value": "0"
+            },
+            {
+              "state": "UNKNOWN",
+              "value": null
+            }
+          ]
+        ]
+      },
+      "id": "zero_unknown_coverage",
+      "rule": "invariante"
+    },
+    {
+      "facts": {
+        "coverage": "exact",
+        "domain": "Q",
+        "operation": "sum",
+        "pairs": [
+          [
+            {
+              "state": "KNOWN",
+              "value": "1/2"
+            },
+            {
+              "state": "KNOWN",
+              "value": "1/2"
+            }
+          ]
+        ]
+      },
+      "id": "rational_sum",
+      "rule": "invariante"
+    },
+    {
+      "facts": {
+        "coverage": "exact",
+        "domain": "Q",
+        "operation": "sum",
+        "pairs": [
+          [
+            {
+              "state": "KNOWN",
+              "value": "1"
+            },
+            {
+              "state": "KNOWN",
+              "value": "2"
+            }
+          ],
+          [
+            {
+              "state": "KNOWN",
+              "value": "1"
+            },
+            {
+              "state": "KNOWN",
+              "value": "3"
+            }
+          ]
+        ]
+      },
+      "id": "different_sums",
+      "rule": "invariante"
+    },
+    {
+      "facts": {
+        "coverage": "exact",
+        "domain": "Q",
+        "operation": "ratio",
+        "pairs": [
+          [
+            {
+              "state": "KNOWN",
+              "value": "4"
+            },
+            {
+              "state": "UNKNOWN",
+              "value": null
+            }
+          ]
+        ]
+      },
+      "id": "division_unknown",
+      "rule": "invariante"
+    },
+    {
+      "facts": {
+        "coverage": "exact",
+        "domain": "Q",
+        "operation": "ratio",
+        "pairs": [
+          [
+            {
+              "state": "KNOWN",
+              "value": "4"
+            },
+            {
+              "state": "KNOWN",
+              "value": "0"
+            }
+          ]
+        ]
+      },
+      "id": "division_zero",
+      "rule": "invariante"
+    },
+    {
+      "facts": {
+        "coverage": "exact",
+        "domain": "Q",
+        "operation": "sum",
+        "pairs": []
+      },
+      "id": "empty",
+      "rule": "invariante"
+    },
+    {
+      "facts": {
+        "coverage": "superset",
+        "domain": "Q",
+        "operation": "sum",
+        "pairs": [
+          [
+            {
+              "state": "KNOWN",
+              "value": "2"
+            },
+            {
+              "state": "KNOWN",
+              "value": "3"
+            }
+          ],
+          [
+            {
+              "state": "KNOWN",
+              "value": "4"
+            },
+            {
+              "state": "KNOWN",
+              "value": "1"
+            }
+          ]
+        ]
+      },
+      "id": "conservative",
+      "rule": "invariante"
+    },
+    {
+      "facts": {
+        "left": {
+          "state": "KNOWN",
+          "value": "Ａ"
+        },
+        "mode": "exact_codepoints",
+        "right": {
+          "state": "KNOWN",
+          "value": "A"
+        }
+      },
+      "id": "exact_fullwidth",
+      "rule": "zeichentreue"
+    },
+    {
+      "facts": {
+        "left": {
+          "state": "KNOWN",
+          "value": "Ａ"
+        },
+        "mode": "NFKC",
+        "right": {
+          "state": "KNOWN",
+          "value": "A"
+        }
+      },
+      "id": "nfkc_fullwidth",
+      "rule": "zeichentreue"
+    },
+    {
+      "facts": {
+        "left": {
+          "state": "KNOWN",
+          "value": "café"
+        },
+        "mode": "exact_codepoints",
+        "right": {
+          "state": "KNOWN",
+          "value": "café"
+        }
+      },
+      "id": "exact_accent",
+      "rule": "zeichentreue"
+    },
+    {
+      "facts": {
+        "left": {
+          "state": "KNOWN",
+          "value": "café"
+        },
+        "mode": "NFC",
+        "right": {
+          "state": "KNOWN",
+          "value": "café"
+        }
+      },
+      "id": "nfc_accent",
+      "rule": "zeichentreue"
+    },
+    {
+      "facts": {
+        "left": {
+          "state": "KNOWN",
+          "value": "?"
+        },
+        "mode": "exact_codepoints",
+        "right": {
+          "state": "KNOWN",
+          "value": "?"
+        }
+      },
+      "id": "literal_question",
+      "rule": "zeichentreue"
+    },
+    {
+      "facts": {
+        "left": {
+          "state": "KNOWN",
+          "value": ""
+        },
+        "mode": "exact_codepoints",
+        "right": {
+          "state": "KNOWN",
+          "value": ""
+        }
+      },
+      "id": "empty_strings",
+      "rule": "zeichentreue"
+    },
+    {
+      "facts": {
+        "left": {
+          "state": "KNOWN",
+          "value": "efbc90"
+        },
+        "mode": "exact_bytes",
+        "right": {
+          "state": "KNOWN",
+          "value": "30"
+        }
+      },
+      "id": "exact_bytes",
+      "rule": "zeichentreue"
+    },
+    {
+      "facts": {
+        "left": {
+          "state": "UNKNOWN",
+          "value": null
+        },
+        "mode": "exact_codepoints",
+        "right": {
+          "state": "KNOWN",
+          "value": "?"
+        }
+      },
+      "id": "text_unknown",
+      "rule": "zeichentreue"
+    },
+    {
+      "facts": {
+        "claim_scope": "archived_test"
+      },
+      "id": "archive",
+      "rule": "messbereich"
+    },
+    {
+      "facts": {
+        "claim_scope": "exponential_growth"
+      },
+      "id": "exponential",
+      "rule": "messbereich"
+    },
+    {
+      "facts": {
+        "model": "ordered_1d",
+        "segments": [
+          {
+            "end": "2",
+            "part": "left_wall",
+            "start": "0",
+            "unit": "cm"
+          },
+          {
+            "end": "5",
+            "part": "left_gap",
+            "start": "2",
+            "unit": "cm"
+          },
+          {
+            "end": "29",
+            "part": "body",
+            "start": "5",
+            "unit": "cm"
+          },
+          {
+            "end": "32",
+            "part": "right_gap",
+            "start": "29",
+            "unit": "cm"
+          },
+          {
+            "end": "34",
+            "part": "right_wall",
+            "start": "32",
+            "unit": "cm"
+          }
+        ]
+      },
+      "id": "width",
+      "rule": "geometrie"
+    },
+    {
+      "facts": {
+        "model": "ordered_1d",
+        "segments": [
+          {
+            "end": "2",
+            "part": "left_wall",
+            "start": "0",
+            "unit": "cm"
+          },
+          {
+            "end": "5",
+            "part": "left_gap",
+            "start": "1",
+            "unit": "cm"
+          },
+          {
+            "end": "29",
+            "part": "body",
+            "start": "5",
+            "unit": "cm"
+          },
+          {
+            "end": "32",
+            "part": "right_gap",
+            "start": "29",
+            "unit": "cm"
+          },
+          {
+            "end": "34",
+            "part": "right_wall",
+            "start": "32",
+            "unit": "cm"
+          }
+        ]
+      },
+      "id": "overlap",
+      "rule": "geometrie"
+    },
+    {
+      "facts": {
+        "model": "ordered_1d",
+        "segments": [
+          {
+            "end": "2",
+            "part": "left_wall",
+            "start": "0",
+            "unit": "cm"
+          },
+          {
+            "end": "5",
+            "part": "left_gap",
+            "start": "2",
+            "unit": "mm"
+          },
+          {
+            "end": "29",
+            "part": "body",
+            "start": "5",
+            "unit": "cm"
+          },
+          {
+            "end": "32",
+            "part": "right_gap",
+            "start": "29",
+            "unit": "cm"
+          },
+          {
+            "end": "34",
+            "part": "right_wall",
+            "start": "32",
+            "unit": "cm"
+          }
+        ]
+      },
+      "id": "mixed_units",
+      "rule": "geometrie"
+    },
+    {
+      "facts": {
+        "additional_constraints": [],
+        "domain": "Q",
+        "equations": "x+y=10",
+        "query": {
+          "x": "1",
+          "y": "1"
+        },
+        "variables": [
+          "x",
+          "y"
+        ]
+      },
+      "id": "sum_invariant",
+      "rule": "linear"
+    },
+    {
+      "facts": {
+        "additional_constraints": [],
+        "domain": "Q",
+        "equations": "x+y=10",
+        "query": {
+          "x": "1"
+        },
+        "variables": [
+          "x",
+          "y"
+        ]
+      },
+      "id": "free_x",
+      "rule": "linear"
+    },
+    {
+      "facts": {
+        "additional_constraints": [],
+        "domain": "Q",
+        "equations": "x=1;x=2",
+        "query": {
+          "x": "1"
+        },
+        "variables": [
+          "x",
+          "y"
+        ]
+      },
+      "id": "inconsistent",
+      "rule": "linear"
+    },
+    {
+      "facts": {
+        "additional_constraints": [
+          "x>=0",
+          "y>=0"
+        ],
+        "domain": "Q",
+        "equations": "x+y=0",
+        "query": {
+          "x": "1"
+        },
+        "variables": [
+          "x",
+          "y"
+        ]
+      },
+      "id": "inequality",
+      "rule": "linear"
+    },
+    {
+      "facts": {
+        "additional_constraints": [],
+        "domain": "Q",
+        "equations": "x*y=10",
+        "query": {
+          "x": "1"
+        },
+        "variables": [
+          "x",
+          "y"
+        ]
+      },
+      "id": "nonlinear",
+      "rule": "linear"
+    }
+  ],
+  "schema": "halveth.nova.rule-application.v1"
+}

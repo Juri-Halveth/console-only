@@ -48,7 +48,8 @@ class KorridotUIStaticTests(unittest.TestCase):
         self.assertContains('function drawGate(', JS)
         self.assertContains('function drawBeacon(', JS)
         self.assertContains('function project(', JS)
-        self.assertContains('drawable.sort((a,b)=>b.z-a.z)', JS)
+        self.assertContains('spaceOptics.orderProjectedDrawables(drawable)', JS)
+        self.assertOmits('drawable.sort((a,b)=>b.z-a.z)', JS)
 
     def test_mathematically_shared_3d_positions_and_receipt_times(self):
         self.assertContains('function bend(z)', JS)

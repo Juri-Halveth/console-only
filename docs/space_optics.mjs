@@ -3,8 +3,8 @@
  *
  * The forward map is the exact special-relativistic aberration formula for a
  * source sight direction and an observer moving along `axis` at beta = v/c.
- * Its inverse uses -beta. No wall, material, ray-march hit or radial boundary
- * exists in this module. The application chooses how its visual flight speed
+ * Its inverse uses -beta. Finite point projection has explicit clip bounds;
+ * lensing is a bounded angular model, not ray-march geometry. The application chooses how its visual flight speed
  * maps to beta; that choice does not measure a physical velocity.
  *
  * Vectors may be [x, y, z] or {x, y, z}; returned vectors are arrays. Camera
@@ -16,6 +16,10 @@
 export const MAX_ABERRATION_BETA = 0.999999;
 const PREPARED = Symbol('preparedSpaceOptics');
 const FORWARD = Object.freeze([0, 0, 1]);
+// Same angular exclusion in the CPU and shader maps. Near either pole the
+// azimuth is ill-conditioned; the two discrete point images cannot represent
+// the aligned ring. Keep the guard explicit rather than choosing an azimuth.
+export const LENS_ANGLE_EPSILON = 1e-5;
 
 function components(value) {
   if (!value) return null;
@@ -88,29 +92,44 @@ function aberrate(direction, state, reverse) {
 }
 
 
-/** Point-lens angular map for the apparent background; no tube geometry.
- * theta_E is a model angle, not a calibrated physical Einstein radius.
- * The inverse ray map includes the inner (secondary-image) branch.
- */
+/** Primary branch of the bounded point-lens map; null outside its domain. */
 export function lensForwardDirection(source, axis, thetaE=0){
-  const n=normalizeDirection(source),k=normalizeDirection(axis);
-  if(!(thetaE>0))return n;
-  const mu=Math.max(-1,Math.min(1,n[0]*k[0]+n[1]*k[1]+n[2]*k[2]));
-  const tangent=[n[0]-mu*k[0],n[1]-mu*k[1],n[2]-mu*k[2]];
-  const st=Math.hypot(...tangent),b=Math.atan2(st,mu);
-  const theta=.5*(b+Math.sqrt(b*b+4*thetaE*thetaE));
-  const e=st>1e-12?tangent.map(v=>v/st):normalizeDirection(Math.abs(k[2])<.9?[-k[1],k[0],0]:[0,-k[2],k[1]]);
-  return normalizeDirection(k.map((v,i)=>v*Math.cos(theta)+e[i]*Math.sin(theta)));
+  return lensImageDirections(source,axis,thetaE).find(i=>i.branch==='primary')?.direction??null;
 }
-export function lensInverseDirection(observed,axis,thetaE=0){
-  const n=normalizeDirection(observed),k=normalizeDirection(axis);
-  if(!(thetaE>0))return n;
-  const mu=Math.max(-1,Math.min(1,n[0]*k[0]+n[1]*k[1]+n[2]*k[2]));
-  const tangent=[n[0]-mu*k[0],n[1]-mu*k[1],n[2]-mu*k[2]];
-  const st=Math.hypot(...tangent),theta=Math.atan2(st,mu);
-  const b=theta-thetaE*thetaE/Math.max(theta,.001);
-  const e=st>1e-12?tangent.map(v=>v/st):normalizeDirection(Math.abs(k[2])<.9?[-k[1],k[0],0]:[0,-k[2],k[1]]);
-  return normalizeDirection(k.map((v,i)=>v*Math.cos(b)+e[i]*Math.sin(b)));
+
+function nonzeroDirection(value){
+  const v=components(value);
+  return v&&v.some(x=>x!==0)?normalizeDirection(v):null;
+}
+function lensFrame(direction,axis){
+  const mu=Math.max(-1,Math.min(1,direction.reduce((sum,v,i)=>sum+v*axis[i],0)));
+  const tangent=direction.map((v,i)=>v-mu*axis[i]),st=Math.hypot(...tangent);
+  return {angle:Math.atan2(st,mu),tangent,st};
+}
+function regularLensAngle(angle){
+  return angle>LENS_ANGLE_EPSILON&&angle<Math.PI-LENS_ANGLE_EPSILON;
+}
+function directionInFrame(axis,frame,angle){
+  return normalizeDirection(axis.map((v,i)=>v*Math.cos(angle)+frame.tangent[i]/frame.st*Math.sin(angle)));
+}
+
+/** Inverse on the regular image domain only. The sign of b identifies the
+ * branch: primary has b>0, secondary b<0 (opposite azimuth).
+ * Never clamp the measured angle to a larger number; that changes the map.
+ * Return null at unresolved poles, the ring, or outside the image domain.
+ */
+export function lensInverseDirection(observed,axis,thetaE=0,branch){
+  const n=nonzeroDirection(observed);
+  if(!n||!Number.isFinite(thetaE)||thetaE<0||
+      (branch!==undefined&&branch!=='primary'&&branch!=='secondary'))return null;
+  if(thetaE===0)return branch==='secondary'?null:n;
+  const k=nonzeroDirection(axis);if(!k)return null;
+  const frame=lensFrame(n,k),theta=frame.angle;
+  if(!regularLensAngle(theta)||frame.st<=0)return null;
+  const b=theta-thetaE*thetaE/theta;
+  if(!regularLensAngle(Math.abs(b)))return null;
+  if(branch!==undefined&&branch!==(b>0?'primary':'secondary'))return null;
+  return directionInFrame(k,frame,b);
 }
 
 /** Rest-frame source direction -> apparent camera direction. */
@@ -170,7 +189,8 @@ export function cameraBasis(camera = {}) {
 export function focalLength(width, height, lens = 1) {
   if (!(width > 0 && height > 0 && lens > 0) ||
       ![width, height, lens].every(Number.isFinite)) return null;
-  return Math.min(width * 0.94, height * 1.03) * lens;
+  const focal=Math.min(width * 0.94, height * 1.03) * lens;
+  return Number.isFinite(focal)&&focal>0?focal:null;
 }
 
 /** Finite source/lens geometry. lensRadius is the angle for a source at infinity.
@@ -179,19 +199,29 @@ export function focalLength(width, height, lens = 1) {
  */
 export function lensRadiusAtDistance(distance,state=IDENTITY_OPTICS){
   const s=prepared(state);
+  if(distance!==Infinity&&(!Number.isFinite(distance)||distance<=0))return null;
   if(!(s.lensRadius>0))return 0;
   if(distance===Infinity)return s.lensRadius;
-  if(!Number.isFinite(distance)||distance<=s.focusDistance||!Number.isFinite(s.focusDistance))return 0;
+  if(distance<=s.focusDistance||!Number.isFinite(s.focusDistance))return 0;
   return s.lensRadius*Math.sqrt(Math.max(0,1-s.focusDistance/distance));
 }
 export function lensImageDirections(source,axis,thetaE=0){
-  const n=normalizeDirection(source),k=normalizeDirection(axis);
-  if(!(thetaE>0))return[{direction:n,branch:'primary'}];
-  const mu=Math.max(-1,Math.min(1,n[0]*k[0]+n[1]*k[1]+n[2]*k[2]));
-  const t=n.map((v,i)=>v-mu*k[i]),st=Math.hypot(...t),b=Math.atan2(st,mu);
-  const e=st>1e-12?t.map(v=>v/st):normalizeDirection(Math.abs(k[2])<.9?[-k[1],k[0],0]:[0,-k[2],k[1]]);
-  return[1,-1].map((sign,i)=>{const theta=.5*(b+sign*Math.sqrt(b*b+4*thetaE*thetaE));
-    return{direction:normalizeDirection(k.map((v,j)=>v*Math.cos(theta)+e[j]*Math.sin(theta))),branch:i?'secondary':'primary'};});
+  const n=nonzeroDirection(source);
+  if(!n||!Number.isFinite(thetaE)||thetaE<0)return[];
+  if(thetaE===0)return[{direction:n,branch:'primary'}];
+  const k=nonzeroDirection(axis);if(!k)return[];
+  const frame=lensFrame(n,k),b=frame.angle;
+  if(!regularLensAngle(b)||frame.st<=0)return[];
+  // Stable quadratic roots: the secondary is -r^2/primary, not the
+  // subtraction of nearly equal b and sqrt(b^2+4r^2).
+  const primary=.5*(b+Math.hypot(b,2*thetaE));
+  const secondary=-thetaE*thetaE/primary;
+  return [[primary,'primary'],[secondary,'secondary']].flatMap(([theta,branch])=>{
+    // Do not wrap a primary beyond pi around the opposite pole. The regular
+    // secondary may still exist even where the primary is not representable.
+    if(!regularLensAngle(Math.abs(theta)))return[];
+    return[{direction:directionInFrame(k,frame,theta),branch}];
+  });
 }
 
 // Interior display geometry: tan(apparentAngle/2) = exp(bend)*tan(sourceAngle/2).
@@ -207,39 +237,160 @@ function skyImage(n, state, inverse=false) {
     magnification: 1/(1+coshMinusOne-s*mu),
   };
 }
-/** Project all image branches of one stable world source. */
-export function projectPointImages(point,camera,width,height,lens=1,state=IDENTITY_OPTICS,{near=.8,far=310,sourceId=''}={}){
+/** Project all regular image branches of one stable source.
+ * Radial clipping is the default; cameraDepth is explicitly opt-in and uses
+ * pre-optical camera Z, not apparent Z. Sky points are directional proxies:
+ * retain their geometric distance for projection but use infinity for lensing.
+ */
+export function projectPointImages(point,camera,width,height,lens=1,state=IDENTITY_OPTICS,
+    {near=.8,far=310,clipMode='radial',sourceId='',sourceKind='finite'}={}){
   const p=components(point),position=components(camera),focal=focalLength(width,height,lens);
-  if(!p||!position||focal===null)return[];
+  if(!p||!position||focal===null||
+      !Number.isFinite(near)||near<0||!(far===Infinity||Number.isFinite(far))||far<=near||
+      !['radial','cameraDepth'].includes(clipMode)||!['finite','sky'].includes(sourceKind))return[];
   const relative=p.map((v,i)=>v-position[i]),distance=Math.hypot(...relative);
-  near=Number.isFinite(near)?Math.max(0,near):.8;
-  far=far===Infinity?Infinity:Number.isFinite(far)?far:310;
-  if(!(distance>0)||!Number.isFinite(distance)||distance<near||distance>far)return[];
-  const local=worldToCameraVector(relative,camera),restDirection=normalizeDirection(local),s=prepared(state);
-  const apparent=forwardDirection(restDirection,s),radius=lensRadiusAtDistance(distance,s),doppler=dopplerFactor(restDirection,s);
+  if(!(distance>0)||!Number.isFinite(distance))return[];
+  const local=worldToCameraVector(relative,camera);
+  if(!local.every(Number.isFinite))return[];
+  const clipDistance=clipMode==='radial'?distance:local[2];
+  if(clipDistance<near||clipDistance>far)return[];
+  const restDirection=normalizeDirection(local),s=prepared(state);
+  const sourceDistance=sourceKind==='sky'?Infinity:distance;
+  const apparent=forwardDirection(restDirection,s),radius=lensRadiusAtDistance(sourceDistance,s),doppler=dopplerFactor(restDirection,s);
   return lensImageDirections(apparent,s.lensAxis,radius).flatMap(image=>{
     const {direction:n,magnification}=skyImage(image.direction,s);
     if(n[2]<=1e-9)return [];
     const depth=distance*n[2];
-    return{x:width*.5+n[0]*focal/n[2],y:height*.5-n[1]*focal/n[2],depth,distance,cameraDepth:local[2],doppler,
-      scale:focal/depth/doppler*magnification,branch:image.branch,sourceId,observationId:sourceId+':image:'+image.branch,lensRadius:radius};
+    const x=width*.5+n[0]*focal/n[2],y=height*.5-n[1]*focal/n[2];
+    const scale=focal/depth/doppler*magnification;
+    if(![x,y,depth,scale].every(Number.isFinite)||!(depth>0))return[];
+    return{x,y,depth,distance,sourceDistance,cameraDepth:local[2],doppler,
+      scale,branch:image.branch,sourceId,observationId:sourceId+':image:'+image.branch,lensRadius:radius};
   });
 }
-/** Backwards compatible primary image; callers needing multiplicity use images. */
+/** Compatibility: first visible image (primary if present). */
 export function projectPoint(...args){return projectPointImages(...args)[0]||null;}
 
-/** A CSS pixel -> rest-frame world sight direction; null for invalid input. */
-export function worldRayFromPixel(x, y, camera, width, height, lens = 1,
-    state = IDENTITY_OPTICS, {distance=Infinity}={}) {
-  const focal = focalLength(width, height, lens);
-  if (focal === null || !Number.isFinite(x) || !Number.isFinite(y)) return null;
+/** A CSS pixel -> rest-frame world sight direction. With an active lens,
+ * omission of distance is UNKNOWN, not infinity. Pass a known positive
+ * finite distance or explicitly Infinity for a sky source. Null is not a ray.
+ * Optional branch validates the inferred branch against observation metadata.
+ */
+export function worldRayFromPixel(x,y,camera,width,height,lens=1,
+    state=IDENTITY_OPTICS,{distance,branch}={}){
+  const focal=focalLength(width,height,lens);
+  if(focal===null||!Number.isFinite(x)||!Number.isFinite(y))return null;
   const s=prepared(state);
-  const pixelDirection = normalizeDirection([
-    (x - width * 0.5) / focal, (height * 0.5 - y) / focal, 1,
-  ]);
+  if(distance===undefined&&s.lensRadius>0)return null;
+  const radius=distance===undefined?0:lensRadiusAtDistance(distance,s);
+  if(radius===null)return null;
+  const v=[(x-width*.5)/focal,(height*.5-y)/focal,1];
+  if(!v.every(Number.isFinite))return null;
+  const pixelDirection=normalizeDirection(v);
   const unbent=skyImage(pixelDirection,s,true).direction;
-  const apparent=lensInverseDirection(unbent,s.lensAxis,lensRadiusAtDistance(distance,s));
-  return normalizeDirection(cameraToWorldVector(inverseDirection(apparent, s), camera));
+  const apparent=lensInverseDirection(unbent,s.lensAxis,radius,branch);
+  if(apparent===null)return null;
+  return normalizeDirection(cameraToWorldVector(inverseDirection(apparent,s),camera));
+}
+
+// Opaque model spheres: the boundary is the cone of tangent rays, not a
+// circle centred on the projected centre. The two angular observer maps
+// (aberration and sky bend) preserve spherical caps. Point-lens deflection
+// is deliberately NOT applied to this foreground occlusion layer; the
+// point-source lens model does not define a depth-resolved opaque volume.
+const dot3=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+function boostCap(cap,axis,beta){
+  if(beta===0)return cap;
+  const mu=dot3(cap.normal,axis),g=Math.sqrt((1-beta)*(1+beta));
+  const n=cap.normal.map((v,i)=>g*(v-mu*axis[i])+(mu+cap.cos*beta)*axis[i]);
+  const length=Math.hypot(...n);
+  return {normal:n.map(v=>v/length),cos:Math.max(-1,Math.min(1,(cap.cos+beta*mu)/length)),sin:Math.min(1,g*cap.sin/length)};
+}
+
+/** Outside-only sphere observation. Angles are applied before perspective.
+ * ellipse is null when the tangent cone crosses the camera plane; use spans.
+ * An inside camera belongs to the navigation model, not an exterior disk.
+ */
+export function projectOpaqueSphere(center,radius,camera,width,height,lens=1,state=IDENTITY_OPTICS){
+  const c=components(center),o=components(camera),f=focalLength(width,height,lens);
+  if(!c||!o||f===null||!Number.isFinite(radius)||radius<=0)return null;
+  const relative=c.map((v,i)=>v-o[i]),distance=Math.hypot(...relative);
+  if(!Number.isFinite(distance)||distance<=radius)return null;
+  const s=prepared(state),ratio=radius/distance;
+  const original={normal:normalizeDirection(worldToCameraVector(relative,camera)),cos:Math.sqrt((1-ratio)*(1+ratio)),sin:ratio};
+  const cap=boostCap(boostCap(original,s.axis,s.beta),s.skyAxis,-Math.tanh(s.skyBend));
+  const [a,b,z]=cap.normal,h=cap.cos,r=cap.sin,d=(z-r)*(z+r);
+  let ellipse=null;
+  if(h>0&&z>r&&d>0){
+    const e={x:width/2+f*z*a/d,y:height/2-f*z*b/d,major:f*h*r/d,minor:f*r/Math.sqrt(d),rotation:Math.atan2(-b,a)};
+    if(Object.values(e).every(Number.isFinite)&&e.major>0&&e.minor>0)ellipse=e;
+  }
+  return {center:c,radius,distance,camera:{x:o[0],y:o[1],z:o[2],yaw:angles(camera)[0],pitch:angles(camera)[1],roll:angles(camera)[2]},
+    width,height,focal:f,lens,cap,ellipse,observer: createOpticsState({beta:s.beta,axis:s.axis,skyAxis:s.skyAxis,skyBend:s.skyBend})};
+}
+
+export function sphereContainsPixel(sphere,x,y){
+  if(!sphere||!Number.isFinite(x)||!Number.isFinite(y))return false;
+  const u=(x-sphere.width/2)/sphere.focal,v=(sphere.height/2-y)/sphere.focal;
+  return dot3(sphere.cap.normal,[u,v,1])>=sphere.cap.cos*Math.hypot(u,v,1);
+}
+
+/** Exact horizontal intersections of the cap and a CSS-pixel scan line.
+ * Keep the UNSQUARED inequality when choosing intervals (including caps
+ * larger than a hemisphere). This also handles off-centre grazing views.
+ */
+export function sphereScreenSpans(sphere,y){
+  if(!sphere||!Number.isFinite(y))return [];
+  const {width,height,focal,cap}=sphere;
+  const [a,b,c]=cap.normal,h=cap.cos,v=(height/2-y)/focal,k=b*v+c;
+  const lo=-width/2/focal,hi=width/2/focal;
+  const A=a*a-h*h,B=2*a*k,C=k*k-h*h*(1+v*v);
+  const roots=[];
+  if(h===0){if(a!==0)roots.push(-k/a);}
+  else if(Math.abs(A)<1e-14*Math.max(Math.abs(B),Math.abs(C),1e-30)){
+    if(B!==0)roots.push(-C/B);
+  }else{
+    const disc=B*B-4*A*C;
+    if(disc>=0){const q=-.5*(B+(B<0?-1:1)*Math.sqrt(disc));if(q!==0)roots.push(q/A,C/q);else roots.push(-B/(2*A));}
+  }
+  const cuts=[lo,...roots.filter(u=>Number.isFinite(u)&&u>lo&&u<hi).sort((x,z)=>x-z),hi],spans=[];
+  for(let i=1;i<cuts.length;i++){
+    const l=cuts[i-1],r=cuts[i];if(r<=l)continue;
+    const u=(l+r)/2;
+    if(a*u+k>=h*Math.hypot(u,v,1))spans.push([width/2+l*focal,width/2+r*focal]);
+  }
+  return spans;
+}
+
+/** First forward surface intersection along an observer ray, in model units.
+ * Compare with the SOURCE distance, not the apparent Z or sphere centre.
+ */
+export function opaqueSphereHit(sphere,x,y){
+  if(!sphere||!sphereContainsPixel(sphere,x,y))return null;
+  const ray=worldRayFromPixel(x,y,sphere.camera,sphere.width,sphere.height,sphere.lens,sphere.observer);
+  if(!ray)return null;
+  const c=sphere.center.map((v,i)=>v-[sphere.camera.x,sphere.camera.y,sphere.camera.z][i]);
+  const along=dot3(c,ray);
+  if(along<=0)return null;
+  const cross=[c[1]*ray[2]-c[2]*ray[1],c[2]*ray[0]-c[0]*ray[2],c[0]*ray[1]-c[1]*ray[0]];
+  const perp=Math.hypot(...cross),r=sphere.radius;
+  if(perp>r*(1+1e-12))return null;
+  const half=Math.sqrt(Math.max(0,(r-perp)*(r+perp)));
+  const near=(sphere.distance-r)*((sphere.distance+r)/(along+half));
+  return Number.isFinite(near)&&near>=0?near:null;
+}
+export function sphereOccludes(sphere,observation){
+  if(!sphere||!observation||!Number.isFinite(observation.distance))return false;
+  const hit=opaqueSphereHit(sphere,observation.x,observation.y);
+  return hit!==null&&observation.distance>hit;
+}
+
+/** Painter ordering for point/line glyphs, not a per-pixel Z-buffer.
+ * Positive apparent camera depth comes from the actual projected image.
+ * Stable input order breaks ties; invalid/missing projections are omitted.
+ */
+export function orderProjectedDrawables(entries){
+  return entries.filter(e=>Number.isFinite(e.depth)&&e.depth>0).sort((a,b)=>b.depth-a.depth);
 }
 
 /**
@@ -265,32 +416,32 @@ vec4 soSkyImage(vec3 n, vec3 axis, vec2 warp) {
   return vec4(soUnit(n+axis*(warp.x*mu-warp.y)),1.0/(1.0+warp.x-warp.y*mu));
 }
 
-vec3 soLensForward(vec3 source,vec3 axis,float r){
-  if(r<=0.0)return source;
-  vec3 k=soUnit(axis);float mu=clamp(dot(source,k),-1.0,1.0);
-  vec3 t=source-mu*k;float st=length(t);float b=atan(st,mu);
-  float theta=.5*(b+sqrt(b*b+4.0*r*r));
-  vec3 e=st>1e-8?t/st:soUnit(abs(k.z)<.9?vec3(-k.y,k.x,0.0):vec3(0.0,-k.z,k.y));
-  return soUnit(k*cos(theta)+e*sin(theta));
-}
+// A zero vector is an explicit INVALID image/ray sentinel, never a direction.
+const float SO_LENS_EPS = ${LENS_ANGLE_EPSILON.toFixed(6)};
+const float SO_PI = 3.141592653589793;
+bool soRegularLensAngle(float a){return a>SO_LENS_EPS&&a<SO_PI-SO_LENS_EPS;}
 float soLensRadiusAtDistance(float distance,float radius,float focus){
   return radius>0.0&&distance>focus?radius*sqrt(max(0.0,1.0-focus/distance)):0.0;
 }
 vec3 soLensImage(vec3 source,vec3 axis,float r,float branch){
-  if(r<=0.0)return source;
+  if(r<=0.0)return branch>.5?vec3(0.0):source;
   vec3 k=soUnit(axis);float mu=clamp(dot(source,k),-1.0,1.0);
   vec3 t=source-mu*k;float st=length(t);float b=atan(st,mu);
-  float theta=.5*(b+(branch>.5?-1.0:1.0)*sqrt(b*b+4.0*r*r));
-  vec3 e=st>1e-8?t/st:soUnit(abs(k.z)<.9?vec3(-k.y,k.x,0.0):vec3(0.0,-k.z,k.y));
-  return soUnit(k*cos(theta)+e*sin(theta));
+  if(!soRegularLensAngle(b)||st<=0.0)return vec3(0.0);
+  float primary=.5*(b+sqrt(b*b+4.0*r*r));
+  float theta=branch>.5?-r*r/primary:primary;
+  if(!soRegularLensAngle(abs(theta)))return vec3(0.0);
+  return soUnit(k*cos(theta)+(t/st)*sin(theta));
 }
+vec3 soLensForward(vec3 source,vec3 axis,float r){return soLensImage(source,axis,r,0.0);}
 vec3 soLensInverse(vec3 observed,vec3 axis,float r){
   if(r<=0.0)return observed;
   vec3 k=soUnit(axis);float mu=clamp(dot(observed,k),-1.0,1.0);
   vec3 t=observed-mu*k;float st=length(t);float theta=atan(st,mu);
-  float b=theta-r*r/max(theta,.001);
-  vec3 e=st>1e-8?t/st:soUnit(abs(k.z)<.9?vec3(-k.y,k.x,0.0):vec3(0.0,-k.z,k.y));
-  return soUnit(k*cos(b)+e*sin(b));
+  if(!soRegularLensAngle(theta)||st<=0.0)return vec3(0.0);
+  float b=theta-r*r/theta;
+  if(!soRegularLensAngle(abs(b)))return vec3(0.0);
+  return soUnit(k*cos(b)+(t/st)*sin(b));
 }
 
 vec3 soForwardDirection(vec3 direction,float beta,vec3 velocityAxis) {

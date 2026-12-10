@@ -22,13 +22,18 @@
   const shipSpeed = document.getElementById('shipSpeed');
   const shipCraft = document.getElementById('shipCraft');
   const query = window.location?.search ? new URLSearchParams(window.location.search) : null;
+  // The navigation focus is not an opaque luminous body. A geometry-only
+  // witness is opt-in and must never be confused with the angular sky model.
+  const horizonMaskEnabled = query?.get('horizonMask') === '1';
   const shipMode = !!shipStart && window.matchMedia('(pointer: coarse)').matches
     && !query?.has('modell') && !query?.has('spur')
     && (!window.location.hash || window.location.hash === '#horizon');
   let shipStarted = false, shipHeading = 0, shipClimb = 0, shipAnchor = null;
   if (shipMode) document.documentElement.setAttribute('data-ship-mode', '');
   // KORRIDOT_SPACEFLIGHT_V1 — shared optics, open star volume, free camera.
+  const startup=window.__korridotStartup;
   const ctx = canvas.getContext('2d', { alpha: true });
+  if(!ctx){startup?.fail('Canvas','2D-Kontext nicht verfügbar');return;}
   const cosmosCanvas = document.getElementById('cosmos');
   const cosmosToggle = document.getElementById('cosmosToggle');
   const evidenceToggle = document.getElementById('evidenceToggle');
@@ -40,7 +45,7 @@
     if(!driftLoad)driftLoad=import('./drift_field.mjs').then(module=>{
       driftField=module;
       paintDrift=module.createDriftPainter(document);
-    }).catch(error=>console.warn('Flugobjekte: '+error.message));
+    }).catch(error=>{driftField=paintDrift=null;startup?.warn('drift_field.mjs',error);console.warn('Flugobjekte: '+error.message);});
   }
   let cosmosEnabled = true, cosmosError = '', evidenceVisible = false;
   let opticalBeta = 0, opticalState = {beta:0,axis:[0,0,1]};
@@ -63,22 +68,30 @@
   }
   async function bootSpaceRenderer() {
     const generation=++rendererGeneration;
+    let required='space_optics.mjs';
     try {
       spaceOptics=await import('./space_optics.mjs');
+      required='horizon_space.mjs';
       horizonSpace=await import('./horizon_space.mjs');
-      if (shipMode) shipStart.disabled = false;
+      required='cosmos_renderer.mjs';
       const module=await import('./cosmos_renderer.mjs');
       if(generation!==rendererGeneration)return;
       cosmosModule=module;
-      // The shaders and star buffers serve the flight. Let the door animate
-      // uninterrupted and present the first visible frame before requesting WebGL.
-      if (flightDoor?.open) await waitForVisibleFlight();
-      if (generation !== rendererGeneration) return;
+      if(shipMode)shipStart.disabled=false;
+    }catch(error){
+      if(generation!==rendererGeneration)return;
+      cosmosError='Raumansicht: '+error.message;startup?.fail(required,error);console.warn(cosmosError);updateCosmosButton();return;
+    }
+    try {
+      // Do not compile shaders before the existing door animation has ended.
+      if(flightDoor?.open)await waitForVisibleFlight();
+      if(generation!==rendererGeneration)return;
       if(cosmosRenderer)cosmosRenderer.dispose();
       cosmosRenderer=null;
-      cosmosRenderer=cosmosCanvas?module.createCosmosRenderer(cosmosCanvas):null;
+      cosmosRenderer=cosmosCanvas?cosmosModule.createCosmosRenderer(cosmosCanvas):null;
       cosmosError=cosmosRenderer?'':'WebGL2 fehlt; Sternraum auf CPU aktiv';
-    }catch(error){cosmosError='Raumansicht: '+error.message;console.warn(cosmosError);}
+    }catch(error){cosmosRenderer=null;cosmosError='GPU: '+error.message;console.warn(cosmosError);}
+    if(cosmosError)startup?.warn('GPU',cosmosError+' · CPU-Ersatzdarstellung');else startup?.clear('GPU');
     updateCosmosButton();redraw();
   }
   if(cosmosToggle)cosmosToggle.onclick=()=>{cosmosEnabled=!cosmosEnabled;updateCosmosButton();redraw();};
@@ -88,7 +101,7 @@
     focusToggle.textContent=active?'Cockpit · F':'Großansicht · F';
     focusToggle.setAttribute('aria-pressed',String(!!active));redraw();canvas.focus({preventScroll:true});
   };
-  cosmosCanvas?.addEventListener?.('webglcontextlost',()=>{cosmosError='Grafik neu verbinden; CPU-Raum aktiv';updateCosmosButton();});
+  cosmosCanvas?.addEventListener?.('webglcontextlost',()=>{cosmosError='Grafik neu verbinden; CPU-Raum aktiv';startup?.warn('GPU',cosmosError);updateCosmosButton();});
   cosmosCanvas?.addEventListener?.('webglcontextrestored',()=>{bootSpaceRenderer();});
   updateCosmosButton();bootSpaceRenderer();
   const detail = document.getElementById('detail');
@@ -139,7 +152,7 @@
       redraw();
     }).catch(error => {
       btcRailStatus = 'BTC-Zeitmodul nicht geladen: ' + error.message;
-      console.warn(btcRailStatus);
+      startup?.warn('btc_time_rail.mjs',error);console.warn(btcRailStatus);
     });
   }
 
@@ -153,7 +166,7 @@
       dnaScene = module.compileCatalog(module.DEMO_CATALOG);
       if (selected) showDetail();
       redraw();
-    }).catch(error => console.warn('OpenSpace DNA unavailable:', error.message));
+    }).catch(error => {startup?.warn('openspace_dna.mjs',error);console.warn('OpenSpace DNA unavailable:',error.message);});
   }
 
   const fieldPanel = document.getElementById('fieldLab');
@@ -178,7 +191,7 @@
     import('./field_physics.mjs').then(model => {
       fieldModel = model;
       recalculateField();
-    }).catch(() => { fieldStatus.textContent = 'Rechenkern nicht geladen'; });
+    }).catch(error => {fieldStatus.textContent = 'Rechenkern nicht geladen';startup?.warn('field_physics.mjs',error);});
   }
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   // HALVETH_INTEGRATED_MODELS_V1: model time is separate from Garden/BTC source time.
@@ -353,7 +366,7 @@
     if(simulationMode!=='off')resetSimulation();
     else{syncMaterialControls();simulationStatus();}
   })
-    .catch(error=>{simulationError='Modul nicht geladen: '+error.message;simulationPlaying=false;simulationStatus();});
+    .catch(error=>{simulationError='Modul nicht geladen: '+error.message;simulationAPI=simulationModel=null;simulationPlaying=false;startup?.warn('simulation_models.mjs',error);simulationStatus();});
   if(simulationSelect)simulationSelect.addEventListener('change',()=>{simulationMode=simulationSelect.value;resetSimulation();});
   if(simulationPause)simulationPause.addEventListener('click',toggleSimulation);
   simulationSpeed?.addEventListener('input',()=>{simulationLast=null;simulationStatus();});
@@ -500,20 +513,26 @@
       if(materialFilter){const baseProject=options.project;options.project=(point,id)=>baseProject(point,id).filter(p=>materialFilter(p,id));}
       const rendered=renderMaterial(ctx,state,options,width,height),observations=rendered.observations||[];
       materialObservations=appendObservations?materialObservations.concat(observations):observations;
-      for(const p of observations){if(p.x<0||p.x>width||p.y<0||p.y>height||(occluder&&Math.hypot(p.x-occluder.p.x,p.y-occluder.p.y)<occluder.size))continue;targets.push({key:'simulation:material:'+p.id,observationId:p.observationId,branch:p.branch,x:p.x,y:p.y,r:Math.max(2,Math.min(7,(p.renderLength||6)*.4)),depth:p.depth});}
+      for(const p of observations){if(p.x<0||p.x>width||p.y<0||p.y>height||(occluder&&spaceOptics.sphereContainsPixel(occluder,p.x,p.y)))continue;targets.push({key:'simulation:material:'+p.id,observationId:p.observationId,branch:p.branch,x:p.x,y:p.y,r:Math.max(2,Math.min(7,(p.renderLength||6)*.4)),depth:p.depth});}
       return;
     }
     materialObservations=[];
     const colors=['#83d6ff','#ffd28e'];
     (state.trails||[]).forEach((trail,index)=>{ctx.strokeStyle=colors[index%2]+'88';ctx.lineWidth=1.3;ctx.beginPath();let connected=false;
-      for(const q of trail){const p=project(modelPoint(q));if(!p){connected=false;continue;}if(connected)ctx.lineTo(p.x,p.y);else ctx.moveTo(p.x,p.y);connected=true;}ctx.stroke();});
+      let previous=null;
+      for(const q of trail){const p=project(modelPoint(q));if(!p){connected=false;previous=null;continue;}
+        if(materialFilter){
+          if(previous){const midpoint={x:(previous.x+p.x)/2,y:(previous.y+p.y)/2,distance:(previous.distance+p.distance)/2};if(materialFilter(midpoint)){ctx.moveTo(previous.x,previous.y);ctx.lineTo(p.x,p.y);}}
+        }else{if(connected)ctx.lineTo(p.x,p.y);else ctx.moveTo(p.x,p.y);connected=true;}
+        previous=p;
+      }ctx.stroke();});
     (state.bodies||[]).forEach((body,index)=>{
       const point=modelPoint(body),key='simulation:'+body.id;
       const images=spaceOptics?spaceOptics.projectPointImages(point,view,width,height,lens,opticalState,{near:.8,far:10000,sourceId:key}):[project(point)].filter(Boolean);
-      for(const p of images){if(p.x<0||p.x>width||p.y<0||p.y>height)continue;const radius=clamp(p.scale*.18,4,19);
+      for(const p of images){if(p.x<0||p.x>width||p.y<0||p.y>height||(materialFilter&&!materialFilter(p)))continue;const radius=clamp(p.scale*.18,4,19);
         const glow=ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,radius*4);glow.addColorStop(0,colors[index%2]);glow.addColorStop(1,colors[index%2]+'00');ctx.fillStyle=glow;ctx.beginPath();ctx.arc(p.x,p.y,radius*4,0,TAU);ctx.fill();
         ctx.fillStyle=colors[index%2];ctx.beginPath();ctx.arc(p.x,p.y,radius,0,TAU);ctx.fill();ctx.fillStyle='#fff';ctx.font='15px system-ui';ctx.textAlign='center';ctx.fillText(index?'+':'−',p.x,p.y+5);
-        targets.push({key,observationId:p.observationId,branch:p.branch,x:p.x,y:p.y,r:Math.max(16,radius),depth:p.depth});
+        if(!occluder||!spaceOptics.sphereContainsPixel(occluder,p.x,p.y))targets.push({key,observationId:p.observationId,branch:p.branch,x:p.x,y:p.y,r:Math.max(16,radius),depth:p.depth});
       }
     });
   }
@@ -804,9 +823,10 @@
     const a=Math.cos(view.yaw),b=Math.sin(view.yaw),xx=dx*a-dz*b,zz=dx*b+dz*a;
     const c=Math.cos(view.pitch),d=Math.sin(view.pitch),yy=dy*c-zz*d,depth=dy*d+zz*c;
     const cr=Math.cos(view.roll),sr=Math.sin(view.roll),hx=xx*cr-yy*sr,hy=xx*sr+yy*cr;
-    if(depth<.8||Math.hypot(dx,dy,dz)>390)return null;
+    const distance=Math.hypot(dx,dy,dz);
+    if(distance<.8||distance>390||depth/distance<=1e-9)return null;
     const focal=Math.min(width*.94,height*1.03)*lens;
-    return {x:width*.5+hx*focal/depth,y:height*.5-hy*focal/depth,depth,scale:focal/depth};
+    return {x:width*.5+hx*focal/depth,y:height*.5-hy*focal/depth,depth,distance,cameraDepth:depth,scale:focal/depth};
   }
   let sizeDirty = true;
   const sizeObserver = typeof ResizeObserver === 'undefined' ? null :
@@ -846,7 +866,7 @@
         const sample=local?(i/8)%cosmosModule.LOCAL_STARS_PER_CELL:i/8;if(sample%stride)continue;
         const world=local?{x:data[i]+fallbackLocal.origin[0],y:data[i+1]+fallbackLocal.origin[1],z:data[i+2]+fallbackLocal.origin[2]}:
           {x:view.x+data[i],y:view.y+data[i+1],z:view.z+data[i+2]};
-        for(const p of spaceOptics.projectPointImages(world,view,width,height,lens,opticalState,{near:2,far:local?380:Infinity})){
+        for(const p of spaceOptics.projectPointImages(world,view,width,height,lens,opticalState,{near:2,far:local?380:Infinity,sourceKind:local?'finite':'sky'})){
         if(!p||p.x<0||p.x>width||p.y<0||p.y>height)continue;
         const fade=local?clamp((380-p.distance)/70,0,1)*clamp((p.distance-2)/5,0,1):1;
         const size=clamp(data[i+6]*(local?72/Math.max(1,p.distance):1),.65,3.2);
@@ -876,20 +896,29 @@
       ctx.stroke();
     }
   }
-  function drawGate(row, index) {
-    const z = zFor(index), dep = z - cameraZ;
-    if (dep < 1 || dep > 274) return;
-    const a = fade(dep);
-    // A partial, spatially localized time membrane, not another tunnel hoop.
-    const angle = (hashName(row.key) % 628) / 100;
-    const pts = [];
-    for (let k = 0; k <= 20; k++) pts.push(project(surface(z, angle + (k-10)*.038, .67)));
-    pathThrough(pts);
-    const e = row.entry;
-    const color = e.kind === 'run-end' ? [123,243,181] : e.kind === 'run-start' ? [248,189,124]
-      : e.kind === 'portal' ? [215,149,255] : [115,225,239];
-    ctx.strokeStyle = `rgba(${color.join(',')},${(.07 + a * .28).toFixed(3)})`;
-    ctx.lineWidth = 1.0 + 1.2*a; ctx.stroke();
+  // Evidence curves and billboards are glyphs, not opaque 3D meshes. Sort
+  // each projected segment / image independently, including lensed branches.
+  function queueSegments(drawable,points,paint){
+    for(let i=1;i<points.length;i++){
+      const a=points[i-1],b=points[i];
+      if(!a||!b)continue; // do not bridge a clipped gap
+      const depth=(a.depth+b.depth)/2;
+      drawable.push({depth,draw:()=>{ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);paint(depth,a,b);ctx.stroke();}});
+    }
+  }
+  function drawGate(row,index,drawable) {
+    const z=zFor(index),angle=(hashName(row.key)%628)/100,pts=[];
+    if(Math.abs(z-view.z)>390)return; // symmetric radial broad phase
+    // Visibility comes from the current camera projection, never world-Z.
+    for(let k=0;k<=20;k++)pts.push(project(surface(z,angle+(k-10)*.038,.67)));
+    const e=row.entry;
+    const color=e.kind==='run-end'?[123,243,181]:e.kind==='run-start'?[248,189,124]
+      :e.kind==='portal'?[215,149,255]:[115,225,239];
+    queueSegments(drawable,pts,(depth,a,b)=>{
+      const alpha=fade((a.distance+b.distance)/2);
+      ctx.strokeStyle=`rgba(${color.join(',')},${(.07+alpha*.28).toFixed(3)})`;
+      ctx.lineWidth=1+1.2*alpha;
+    });
   }
   function place(row, index) {
     const z = zFor(index);
@@ -898,7 +927,8 @@
     const angle = (id % 628) / 100 + index * 1.53;
     return surface(z, angle, .48);
   }
-  function drawTrace(a, b) {
+  function drawTrace(a,b,drawable) {
+    if(view.z<Math.min(a.z,b.z)-390||view.z>Math.max(a.z,b.z)+390)return;
     const pts=[];
     for (let i=0;i<=12;i++) {
       const t=i/12;
@@ -906,8 +936,7 @@
       pts.push(project({x:mix(a.x,b.x,t)*.95+c.x*.05,
         y:mix(a.y,b.y,t)*.95+c.y*.05-1.5*Math.sin(t*Math.PI),z}));
     }
-    pathThrough(pts);
-    ctx.strokeStyle='rgba(125,224,236,.31)';ctx.lineWidth=1.3;ctx.stroke();
+    queueSegments(drawable,pts,()=>{ctx.strokeStyle='rgba(125,224,236,.31)';ctx.lineWidth=1.3;});
   }
   // Receipt date belongs to the event. Never derived from the current clock.
   // Europe/Berlin handles historical MEZ/MESZ offsets; cache avoids per-frame parsing.
@@ -927,10 +956,10 @@
     eventStampCache.set(at, label);
     return label;
   }
-  function drawBeacon(row, index) {
+  function drawBeacon(row,index,drawable) {
     const loc=place(row,index);
     const images=spaceOptics?spaceOptics.projectPointImages(loc,view,width,height,lens,opticalState,{near:.8,far:390,sourceId:row.key}):[project(loc)].filter(Boolean);
-    for(const image of images)drawBeaconImage(row,index,image);
+    for(const image of images)drawable.push({depth:image.depth,draw:()=>drawBeaconImage(row,index,image)});
   }
   function drawBeaconImage(row,index,p){
     if (!p || p.x < -180 || p.x > width+180 || p.y < -120 || p.y > height+120) return;
@@ -992,8 +1021,7 @@
     }
     targets.push({key:row.key,observationId:p.observationId,branch:p.branch,x:p.x,y:p.y,r:Math.max(19,radius+9),depth:p.depth});
   }
-  function drawCore() {
-    const z=Math.max(198,zFor(ordered.length-1)+60),c=bend(z),p=project({x:c.x,y:c.y,z});
+  function drawCore(p) {
     if(!p)return;
     const s=clamp(p.scale*.25,2,7);
     ctx.fillStyle='#e4eeff';ctx.beginPath();ctx.arc(p.x,p.y,s,0,TAU);ctx.fill();
@@ -1063,9 +1091,8 @@
     }
     ctx.restore();
   }
-  function drawObserver() {
+  function drawObserver(p) {
     if (!observer.visible || !observer.ready) return;
-    const p = project(observer);
     if (!p || p.x < -85 || p.x > width+85 || p.y < -70 || p.y > height+70) return;
     const s = clamp(p.scale * .48, 3.5, 14);
     ctx.save();
@@ -1221,64 +1248,82 @@
     sensorAnchor.parentElement.appendChild(sensorButton);
   }
   const DARK_WORLD = Object.freeze({z:125, offsetX:12, offsetY:6, radius:6});
+  // Opaque foreground layer: exact tangent cone in geometric/observer optics.
+  // Point-lens source images remain the separate bounded angular model.
+  function sphereShape(center,radius){
+    const shape=spaceOptics?.projectOpaqueSphere(center,radius,view,width,height,lens,opticalState)||null;
+    if(!shape)return null;
+    const {cap,ellipse:e}=shape;
+    if(cap.cos>=0&&cap.normal[2]<=-cap.sin)return null; // entirely behind the camera plane
+    if(e&&(e.x+e.major<0||e.x-e.major>width||e.y+e.major<0||e.y-e.major>height))return null;
+    return shape;
+  }
+  function traceSpherePath(shape){
+    if(!shape)return false;
+    ctx.beginPath();
+    const e=shape.ellipse;
+    if(e&&e.major<4*Math.max(width,height)){
+      if(e.x+e.major<0||e.x-e.major>width||e.y+e.major<0||e.y-e.major>height)return false;
+      ctx.ellipse(e.x,e.y,e.major,e.minor,e.rotation,0,TAU);return true;
+    }
+    // Unbounded or extremely large conic: intersect the cap with each
+    // visible CSS-pixel row. No z-plane pop, no artificial radius clamp.
+    let any=false;
+    for(let y=0;y<height;y+=1){
+      const dy=Math.min(1,height-y);
+      for(const [left,right] of spaceOptics.sphereScreenSpans(shape,y+dy/2)){
+        ctx.rect(left,y,right-left,dy);any=true;
+      }
+    }
+    return any;
+  }
   function darkWorldProjection(){
-    const bendAt=bend(DARK_WORLD.z),body={x:bendAt.x+DARK_WORLD.offsetX,y:bendAt.y+DARK_WORLD.offsetY,z:DARK_WORLD.z},p=project(body);
-    if(!p||p.x < -170||p.x > width+170||p.y < -170||p.y > height+170)return null;
-    return{body,p,distance:Math.hypot(body.x-view.x,body.y-view.y,body.z-view.z),size:clamp(p.scale*DARK_WORLD.radius,4,110)};
+    const bendAt=bend(DARK_WORLD.z),body={x:bendAt.x+DARK_WORLD.offsetX,y:bendAt.y+DARK_WORLD.offsetY,z:DARK_WORLD.z};
+    const shape=sphereShape(body,DARK_WORLD.radius);
+    return shape?{body,shape,distance:shape.distance}:null;
+  }
+  // Anchor-based painter split. The hit distance is the near surface,
+  // not the centre depth. For a missed ray use centre distance only as
+  // a layering heuristic for the edges of extended screen-space glyphs.
+  function behindSphere(shape,image){
+    if(!shape||!image)return false;
+    const hit=spaceOptics.opaqueSphereHit(shape,image.x,image.y);
+    return image.distance>(hit??shape.distance);
   }
   function drawSimulationWithPlanet(){
     const planet=darkWorldProjection();
     if(!planet){drawSimulation();return;}
     const state=simulationState({exact:false});
-    if(!isMaterialMode()||!state){const p=project(simulationOrigin);if(p&&p.depth>planet.p.depth){drawSimulation();drawDarkWorld();}else{drawDarkWorld();drawSimulation();}return;}
-    const centers=new Map(state.materialCells.map(cell=>[cell.id,new Map(projectMaterial(cell,cell.id).map(p=>[p.branch,p.depth]))]));
-    const behind=(p,id)=>(centers.get(id)?.get(p.branch)??p.depth)>planet.p.depth;
-    drawSimulation(behind,false,planet);drawDarkWorld();drawSimulation((p,id)=>!behind(p,id),true);
+    if(!state){drawDarkWorld(planet);return;}
+    const shape=planet.shape;
+    if(!isMaterialMode()){
+      drawSimulation(p=>behindSphere(shape,p),false,shape);
+      drawDarkWorld(planet);
+      drawSimulation(p=>!behindSphere(shape,p),true);
+      return;
+    }
+    const centers=new Map(state.materialCells.map(cell=>[cell.id,new Map(projectMaterial(cell,cell.id).map(p=>[p.branch,p]))]));
+    const behind=(p,id)=>behindSphere(shape,centers.get(id)?.get(p.branch)??p);
+    drawSimulation(behind,false,shape);drawDarkWorld(planet);drawSimulation((p,id)=>!behind(p,id),true);
   }
-  function drawDarkWorld() {
-    const projection=darkWorldProjection();if(!projection)return;
-    const {body,p,distance,size}=projection;
-    const attenuation = Math.pow(90/Math.max(distance,1),2);
-    const reflected = .028*attenuation;
-    const thermal = .32*attenuation;
-    const opticalDetected = reflected > .05;
-    const irDetected = thermal > .055;
-    const radarDetected = distance < 250;
-    const detected = sensorMode === 0 ? opticalDetected :
-      sensorMode === 1 ? irDetected : radarDetected;
+  function drawDarkWorld(projection=darkWorldProjection()) {
+    if(!projection)return;
+    const {shape,distance}=projection,e=shape.ellipse;
+    const attenuation=Math.pow(90/Math.max(distance,1),2);
+    const opticalDetected=.028*attenuation>.05,irDetected=.32*attenuation>.055,radarDetected=distance<250;
+    const detected=sensorMode===0?opticalDetected:sensorMode===1?irDetected:radarDetected;
     ctx.save();
-    ctx.beginPath();ctx.arc(p.x,p.y,size,0,TAU);
-    ctx.fillStyle='#020916';ctx.fill();
-    if (sensorMode===1 && irDetected) {
-      const g=ctx.createRadialGradient(p.x,p.y,1,p.x,p.y,size*2.5);
-      g.addColorStop(0,'rgba(255,147,105,.22)');
-      g.addColorStop(.5,'rgba(255,113,161,.15)');
-      g.addColorStop(1,'rgba(255,113,161,0)');
-      ctx.fillStyle=g;ctx.beginPath();ctx.arc(p.x,p.y,size*2.5,0,TAU);ctx.fill();
-      ctx.strokeStyle='#ffa994';ctx.lineWidth=1.5;
-      ctx.beginPath();ctx.arc(p.x,p.y,size,0,TAU);ctx.stroke();
-    }
-    if (sensorMode===2 && radarDetected) {
-      ctx.strokeStyle='#82f5da';ctx.lineWidth=1.4;
-      ctx.beginPath();ctx.arc(p.x,p.y,size,0,TAU);ctx.stroke();
-      ctx.setLineDash([4,6]);
-      ctx.beginPath();ctx.arc(p.x,p.y,size+10,0,TAU);ctx.stroke();
-      ctx.setLineDash([]);
-    }
-    if (sensorMode===0 && opticalDetected) {
-      ctx.strokeStyle='rgba(150,195,220,.6)';ctx.lineWidth=1;
-      ctx.beginPath();ctx.arc(p.x,p.y,size,0,TAU);ctx.stroke();
-    }
-    if (detected) {
-      ctx.fillStyle=sensorMode===1?'#ffb7a2':'#a6ffe9';
-      ctx.font='11px ui-monospace,monospace';
-      ctx.textAlign='left';
-      ctx.fillText('SYNTHETISCHER DUNKELPLANET',p.x+size+12,p.y-4);
-      ctx.fillText('Abstand '+distance.toFixed(1)+' Modell-u',p.x+size+12,p.y+11);
-      if (distance < 32) {
-        ctx.fillStyle='#ffc28c';
-        ctx.fillText('ANNAEHERUNG: Modell-Sicherheitszone',p.x+size+12,p.y+27);
-      }
+    if(!traceSpherePath(shape)){ctx.restore();return;}
+    ctx.fillStyle=sensorMode===1&&irDetected?'#291821':'#020916';ctx.fill();
+    // Sensor colours and outlines are annotations, not sphere boundaries.
+    if(e&&e.major<4*Math.max(width,height)&&detected){
+      ctx.strokeStyle=sensorMode===2?'#82f5da':sensorMode===1?'#ffa994':'rgba(150,195,220,.6)';
+      ctx.lineWidth=1.4;ctx.stroke();
+      ctx.fillStyle=sensorMode===1?'#ffb7a2':'#a6ffe9';ctx.font='11px ui-monospace,monospace';ctx.textAlign='left';
+      const x=e.x+e.major+12,y=e.y;
+      ctx.fillText('SYNTHETISCHER DUNKELPLANET',x,y-4);
+      ctx.fillText('Abstand '+distance.toFixed(1)+' Modell-u',x,y+11);
+      if(distance<32){ctx.fillStyle='#ffc28c';ctx.fillText('ANNAEHERUNG: Modell-Sicherheitszone',x,y+27);}
     }
     ctx.restore();
   }
@@ -1495,37 +1540,28 @@
     const z=Math.max(198,zFor(ordered.length-1)+60), c=bend(z);
     return [c.x,c.y,z];
   }
-  // Silhouette of the same finite model sphere used for entry and steering.
-  // Near the surface the exterior silhouette gives way to the continuous bent sky.
-  function paintShipHorizon() {
-    if (interior || !horizonSpace || !spaceOptics) return;
-    const center=horizonCenter();
-    const offset=[center[0]-view.x,center[1]-view.y,center[2]-view.z];
-    const distance=Math.hypot(...offset), radius=horizonSpace.horizonRadius;
-    const [x,y,z]=spaceOptics.worldToCameraVector(offset,view);
-    if (z<=radius || distance<=radius) return;
-    const focal=Math.min(width*.94,height*1.03)*lens;
-    const px=width/2+focal*x/z, py=height/2-focal*y/z;
-    const r=focal*radius/Math.sqrt(distance*distance-radius*radius);
-    if (r<.6 || px+2*r<0 || px-2*r>width || py+2*r<0 || py-2*r>height) return;
+  // Same finite sphere as entry/steering. The tangent cone survives camera
+  // roll, grazing views and both angular observer transformations.
+  function shipHorizonShape(){
+    return !interior&&horizonSpace?sphereShape(horizonCenter(),horizonSpace.horizonRadius):null;
+  }
+  function paintShipHorizon(shape=shipHorizonShape()) {
+    if(!shape)return;
     ctx.save();
-    ctx.translate(px,py);
-    ctx.globalAlpha=clamp((distance-radius)/(radius*1.4),0,1);
-    const rim=ctx.createRadialGradient(0,0,0,0,0,r*1.38);
-    rim.addColorStop(0,'#030409');rim.addColorStop(.68,'#030408');
-    rim.addColorStop(.715,'#593119');rim.addColorStop(.727,'#ffdfaa');
-    rim.addColorStop(.745,'#ac6237');rim.addColorStop(.81,'rgba(235,146,75,.19)');
-    rim.addColorStop(1,'rgba(247,168,84,0)');
-    ctx.fillStyle=rim;ctx.beginPath();ctx.arc(0,0,r*1.38,0,TAU);ctx.fill();
-    ctx.rotate(-.18+view.roll);
-    ctx.lineWidth=Math.max(.65,r*.026);ctx.strokeStyle='rgba(255,194,125,.74)';
-    ctx.beginPath();ctx.ellipse(0,0,r*1.65,r*.16,0,0,Math.PI);ctx.stroke();
+    if(!traceSpherePath(shape)){ctx.restore();return;}
+    ctx.fillStyle='#030409';ctx.fill();
+    // Test mask only: no emitted light, glow or invented photon ring.
     ctx.restore();
   }
   function flightIsCovered() {
     return flightDoor?.open === true && recorder?.state !== 'recording';
   }
   function drawScene() {
+    if(startup?.failed())return false;
+    try{return drawSceneImpl();}
+    catch(error){if(!startup)throw error;startup.fail('Zeichenzyklus',error);console.error(error);return false;}
+  }
+  function drawSceneImpl() {
     if (!ctx || flightIsCovered()) return false;
     if (shipMode && !shipStarted) {
       const [x,y,z] = horizonCenter();
@@ -1559,7 +1595,7 @@
     const viewingPoint=pointView();
     if(cosmosRenderer&&cosmosEnabled&&!viewingPoint){
       try{usingCosmos=cosmosRenderer.render(view,width,height,lens,fps>0&&fps<42?.5:quality,opticalState);}
-      catch(error){cosmosRenderer.dispose();cosmosRenderer=null;cosmosError=error.message;updateCosmosButton();}
+      catch(error){try{cosmosRenderer.dispose();}catch{}cosmosRenderer=null;cosmosError=error.message;startup?.warn('GPU',cosmosError+' · CPU-Ersatzdarstellung');updateCosmosButton();}
     }
     if(cosmosCanvas)cosmosCanvas.style.visibility=usingCosmos?'visible':'hidden';
     if(viewingPoint){ctx.fillStyle='#030509';ctx.fillRect(0,0,width,height);}else if(usingCosmos)ctx.clearRect(0,0,width,height);else drawBackdrop();
@@ -1570,16 +1606,16 @@
     driftImages=[];
     if((horizonFlight || interior) && !viewingPoint && !btcFlight.active && spaceOptics){
       prepareDrift();
-      if(shipMode && !driftField)paintShipHorizon();
+      const horizon=horizonMaskEnabled?shipHorizonShape():null;
+      if(horizon&&!driftField)paintShipHorizon(horizon);
       if(driftField){
         const objects=driftField.driftObjects(interior?.center || horizonCenter(),driftSeconds);
         driftImages=driftField.projectDrift(objects,{camera:view,width,height,zoom:lens,optics:opticalState});
-        if (shipMode) {
-          const distance=opticalState.focusDistance;
-          paintDrift(ctx,driftImages.filter(image=>image.distance>distance));
-          paintShipHorizon();
-          paintDrift(ctx,driftImages.filter(image=>image.distance<=distance));
-        } else paintDrift(ctx,driftImages);
+        if(horizon){
+          const rear=[],front=[];
+          for(const image of driftImages)(behindSphere(horizon,image)?rear:front).push(image);
+          paintDrift(ctx,rear);paintShipHorizon(horizon);paintDrift(ctx,front);
+        }else paintDrift(ctx,driftImages);
       }
     }
     if(evidenceVisible)drawSimulationWithPlanet();else drawSimulation();
@@ -1591,24 +1627,25 @@
     drawOpenSpaceDNA();
     const points=visible.map((row,i)=>place(row,i));
     const indexByName=new Map();
-    visible.forEach((row,i)=>{if(row.entry.kind==='seed'||row.entry.kind==='branch') indexByName.set(row.entry.name,i);});
-    for (let i=0;i<visible.length;i++) {
-      const row=visible[i], e=row.entry,z=zFor(i);
-      drawable.push({z:z-.12,draw:()=>drawGate(row,i)});
-      drawable.push({z:z-.34,draw:()=>drawBeacon(row,i)});
-      if (e.kind==='branch' && indexByName.has(e.parent)) {
-        const parent=points[indexByName.get(e.parent)], child=points[i];
-        drawable.push({z:z-.17,draw:()=>drawTrace(parent,child)});
-      }
+    visible.forEach((row,i)=>{if(row.entry.kind==='seed'||row.entry.kind==='branch')indexByName.set(row.entry.name,i);});
+    for(let i=0;i<visible.length;i++){
+      const row=visible[i],e=row.entry;
+      drawGate(row,i,drawable);
+      drawBeacon(row,i,drawable);
+      if(e.kind==='branch'&&indexByName.has(e.parent))drawTrace(points[indexByName.get(e.parent)],points[i],drawable);
     }
-    const coreZ=Math.max(198,zFor(ordered.length-1)+60);
-    drawable.push({z:coreZ,draw:drawCore});
-    if (observer.visible) drawable.push({z:observer.z,draw:drawObserver});
-    drawable.sort((a,b)=>b.z-a.z);
-    for (const d of drawable) d.draw();
+    const coreZ=Math.max(198,zFor(ordered.length-1)+60),core=bend(coreZ),coreImage=project({x:core.x,y:core.y,z:coreZ});
+    if(coreImage)drawable.push({depth:coreImage.depth,draw:()=>drawCore(coreImage)});
+    const observerImage=observer.visible&&observer.ready?project(observer):null;
+    if(observerImage)drawable.push({depth:observerImage.depth,draw:()=>drawObserver(observerImage)});
+    const orderedDraw=spaceOptics?spaceOptics.orderProjectedDrawables(drawable):drawable.filter(d=>d.depth>0&&Number.isFinite(d.depth)).sort((a,b)=>b.depth-a.depth);
+    for(const d of orderedDraw)d.draw();
     }
     drawZoomWake();
     captureRecordingFrame();
+    // Only the completed, visible draw path with all mandatory modules can
+    // dismiss the independent loading panel. A black background alone is not readiness.
+    if(spaceOptics&&horizonSpace&&cosmosModule&&width>1&&height>1&&(!viewingPoint||simulationModel))startup?.frame();
     return true;
   }
   function updateSceneReadouts() {
@@ -1617,6 +1654,7 @@
     const speedText=btcFlight.active ? `BTC ×${speedLevels[speedIndex]}` :
       `×${speedLevels[speedIndex]} · WARP ${warpRampEnabled?currentRamp.toFixed(1)+'×':'AUS'}`;
     let position=`X ${shipX.toFixed(1)} · Y ${shipY.toFixed(1)} · Z ${cameraZ.toFixed(1)} · ${Math.round(flightSpeed)} u/s · ${speedText} · ${fps||'…'} FPS · T ${behind}/${ordered.length}`;
+    if(horizonMaskEnabled)position+=' · KUGELMASKE (GEOMETRIETEST)';
     if(interior)position+=' · Innenraum · Schale '+interior.shell.toString()+' · Home zum Ausgang';
     if(coords.textContent!==position)coords.textContent=position;
     const time=slider.value+' / '+ordered.length, stamp=ordered[Number(slider.value)-1]?.at||'';
@@ -1989,7 +2027,7 @@
   });
   let sceneFrame = null;
   function scheduleScene() {
-    if (sceneFrame === null && !flightIsCovered()) sceneFrame = requestAnimationFrame(animate);
+    if (sceneFrame === null && !flightIsCovered() && !startup?.failed()) sceneFrame = requestAnimationFrame(animate);
   }
   flightDoor?.addEventListener('close', () => {
     lastFrame = 0;
@@ -1998,6 +2036,11 @@
     scheduleScene();
   });
   function animate(time) {
+    sceneFrame=null;
+    if(startup?.failed())return;
+    try{animateImpl(time);}catch(error){if(!startup)throw error;startup.fail('Flugzyklus',error);console.error(error);}
+  }
+  function animateImpl(time) {
     sceneFrame = null;
     if (flightIsCovered()) return;
     if(simulationMode==='doppelacht'&&Number.isFinite(materialView.distance)&&
@@ -2103,6 +2146,7 @@
   scheduleScene();
   // A read-only geometry probe for local reproducible interaction tests.
   window.__korridotProbe=Object.freeze({
+    startup:()=>startup?.snapshot()??null,
     drift:()=>driftImages.map(image=>({...image})),
     redraw:()=>drawScene(),
     simulation:()=>({mode:simulationMode,playing:simulationPlaying,debt:simulationDebt,state:simulationState(),diagnostics:simulationModel?.diagnostics()||null}),
@@ -2110,6 +2154,7 @@
     route:()=>Object.freeze({visible:flightRouteVisible,autopilot:routeAutopilot,waypoint:routeTarget().index,lensRadius:opticalState.lensRadius||0,btcBlocks:btcBlocks.length}),
     spaceflight:()=>Object.freeze({version:'1.0.0',beta:opticalBeta,interior:horizonSpace?.saveInterior(interior)??null,skyBend:opticalState.skyBend||0,
       velocity:{x:shipVX,y:shipVY,z:shipVZ},camera:camera(),evidenceVisible,
+      horizonMaskEnabled,opticalModel:'SYNTHETIC_ANGULAR_MAP_NOT_GR',
       opticsReady:!!spaceOptics,renderer:cosmosRenderer?.stats?.()||null}),
     cosmos:()=>Object.freeze({ready:!!cosmosRenderer,enabled:cosmosEnabled,error:cosmosError}),
     optics:()=>Object.freeze({mode:opticMode, rays:opticRays.map(r=>({wave:r.wave,offset:r.offset,hit:r.hit,angleDeg:r.angleDeg}))}),
@@ -2141,7 +2186,7 @@
       connection.textContent='GG24 · Gitcoin und OP Mainnet';connection.classList.remove('off');
       heads.textContent='Zwei Berichte (USD) · Antrag und Übertragung (DAI) · T nach Quelle';
       refreshTimeline();redraw();showDetail();
-    }catch(error){connection.textContent='Förder-Zeitspur konnte nicht geladen werden · '+error.message;}
+    }catch(error){connection.textContent='Förder-Zeitspur konnte nicht geladen werden · '+error.message;startup?.warn('gg24-funding.mjs',error);}
   }
 
   async function poll() {

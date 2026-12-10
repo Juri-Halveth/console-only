@@ -56,6 +56,9 @@ void main(){
   vec3 observed=soUnit(vec3((px.x-u_css.x*.5)/focal,(u_css.y*.5-px.y)/focal,1.0));
   vec3 unbent=soSkyImage(observed,u_skyAxis,vec2(u_skyWarp.x,-u_skyWarp.y)).xyz;
   vec3 lensed=soLensInverse(unbent,u_lensAxis,u_lensRadius);
+  // The sky is explicitly at infinity. Do not normalize an invalid inverse
+  // into an arbitrary forward ray; use the neutral background at the gap.
+  if(dot(lensed,lensed)==0.0){pixel=vec4(.00065,.0010,.0018,1.0);return;}
   vec3 ray=soUnit(soCameraToWorld(soInverseDirection(lensed,u_beta,u_axis),u_angles));
   // A celestial band occupies a fixed direction on the unit sphere. Its 3-D
   // noise is continuous across all longitudes: no atan seam, no tunnel wall.
@@ -65,7 +68,8 @@ void main(){
   float band=exp(-latitude*latitude*125.0);
   float dust=clouds(ray*18.0+vec3(4.2,11.7,3.1));
   float fine=clouds(ray*55.0+vec3(12.0,1.7,2.1));
-  float lane=exp(-pow((latitude+.018+.025*(dust-.5))*45.0,2.0));
+  float laneOffset=(latitude+.018+.025*(dust-.5))*45.0;
+  float lane=exp(-laneOffset*laneOffset);
   float light=band*(.013+.072*pow(dust,2.0)+.032*fine);
   light*=1.0-lane*(.45+.42*smoothstep(.22,.73,fine));
   vec3 tint=mix(vec3(.55,.65,.84),vec3(1.0,.84,.64),smoothstep(.3,.75,dust));
@@ -115,9 +119,12 @@ void main(){
   float distance=length(relative);
   vec3 direction=soWorldToCamera(relative/max(distance,1.e-8),u_angles);
   vec3 aberrated=soForwardDirection(direction,u_beta,u_axis);
-  float effectiveLens=soLensRadiusAtDistance(distance,u_lensRadius,u_focusDistance);
+  // Distant angular stars use an infinity proxy, exactly like the sky pass.
+  float effectiveLens=a_local<.5?u_lensRadius:soLensRadiusAtDistance(distance,u_lensRadius,u_focusDistance);
   if(u_imageBranch>.5&&effectiveLens<=0.0){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;v_color=vec3(0.);v_size=1.;return;}
-  vec4 image=soSkyImage(soLensImage(aberrated,u_lensAxis,effectiveLens,u_imageBranch),u_skyAxis,u_skyWarp);
+  vec3 lensed=soLensImage(aberrated,u_lensAxis,effectiveLens,u_imageBranch);
+  if(dot(lensed,lensed)==0.0){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;v_color=vec3(0.);v_size=1.;return;}
+  vec4 image=soSkyImage(lensed,u_skyAxis,u_skyWarp);
   vec3 apparent=image.xyz;
   float focal=min(u_css.x*.94,u_css.y*1.03)*u_lens;
   float nearFade=smoothstep(1.8,7.0,distance);

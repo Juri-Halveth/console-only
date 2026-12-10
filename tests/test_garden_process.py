@@ -120,6 +120,70 @@ class RunLifecycleTests(unittest.TestCase):
                 command.stdout.close()
 
 
+class ProcessResolutionTests(unittest.TestCase):
+    def windows(self, argv, env, paths):
+        from garden_process import _windows_argv
+        import ntpath
+        files = {ntpath.normcase(ntpath.normpath(p)) for p in paths}
+        return _windows_argv(argv, r'C:\Garden', env, r'C:\Python\python.exe',
+                             lambda path: ntpath.normcase(path) in files)
+
+    def test_windows_bash_uses_bound_launcher_and_preserves_args(self):
+        bound = r'C:\Program Files\Git\usr\bin\bash.exe'
+        wsl = r'C:\Windows\System32\bash.exe'
+        env = {'HALVETH_GARDEN_BASH_EXE': bound, 'PATH': r'C:\Windows\System32;C:\Other'}
+        args = ['BASH.EXE', '--noprofile', '--norc', r'C:\a b\test.sh', 'Grün & *']
+        self.assertEqual(self.windows(args, env, [bound, wsl]), [bound, *args[1:]])
+
+    def test_windows_no_unbound_or_stale_bash_fallback(self):
+        wsl = r'C:\Windows\System32\bash.exe'
+        for hint in ('', r'C:\Missing\bash.exe', 'bash.exe', r'C:\Tools\other.exe'):
+            with self.subTest(hint=hint), self.assertRaises(FileNotFoundError):
+                self.windows(['bash', '-c', 'exit 0'],
+                             {'HALVETH_GARDEN_BASH_EXE': hint, 'PATH': r'C:\Windows\System32'},
+                             [wsl, r'C:\Tools\other.exe'])
+
+    def test_windows_explicit_path_is_not_redirected(self):
+        wsl = r'C:\Windows\System32\bash.exe'
+        explicit = r'C:\Garden\bin\tool.exe'
+        env = {'HALVETH_GARDEN_BASH_EXE': r'C:\Git\usr\bin\bash.exe'}
+        self.assertEqual(self.windows([wsl, '--version'], env, [wsl]), [wsl, '--version'])
+        self.assertEqual(self.windows([r'.\bin\tool.exe', 'a b'], env, [explicit]), [explicit, 'a b'])
+        for name in (r'C:tool.exe', r'\tool.exe', r'.\missing.exe'):
+            with self.subTest(name=name), self.assertRaises(FileNotFoundError):
+                self.windows([name], env, [explicit])
+
+    def test_windows_python_and_native_path(self):
+        python = r'C:\Python\python.exe'
+        node = r'C:\Tools\node.exe'
+        env = {'PATH': r';.;relative;"C:\Tools";C:\Later'}
+        files = [python, node, r'C:\Later\node.exe', r'C:\Garden\fake.exe']
+        self.assertEqual(self.windows(['python', '-V'], env, files), [python, '-V'])
+        self.assertEqual(self.windows(['node', '-v'], env, files), [node, '-v'])
+        with self.assertRaises(FileNotFoundError):
+            self.windows(['fake'], env, files)
+        with self.assertRaises(OSError):
+            self.windows(['tool.cmd'], env, files)
+
+    def test_real_run_and_job_preserve_child_127(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with contextlib.redirect_stdout(io.StringIO()):
+                garden.init(root)
+                garden.append(root, 'seed', 'Lab')
+                for command in ([sys.executable, '-c', 'raise SystemExit(127)'],
+                                ['halveth-no-such-program-b73b1c69.exe']):
+                    self.assertEqual(garden_live.run_command(root, 'Lab', command,
+                                     garden.read, garden.store), 1)
+                    self.assertEqual(garden_jobs.start_job(root, 'Lab', command, 5,
+                                     garden.read, garden.store), 1)
+            for rows in (garden_live.read_runs(root, garden.store),
+                         garden_jobs.read_jobs(root, garden.store)):
+                ends = [e for e in rows if e['kind'].endswith('-end')]
+                self.assertEqual([(e['result'], e['exitCode']) for e in ends],
+                                 [('EXITED', 127), ('SPAWN_ERROR', None)])
+
+
 if __name__ == '__main__':
     if len(sys.argv) == 2 and sys.argv[1] in {'child', 'wait-for-child', 'exit-with-pipe-open'}:
         demo(sys.argv[1])

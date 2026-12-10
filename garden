@@ -1,6 +1,26 @@
 #!/usr/bin/env bash
 set -e
 cd "$(dirname "$0")"
+# HALVETH_GARDEN_BASH_EXE: bind the executing shell via its native path.
+unset HALVETH_GARDEN_BASH_EXE
+_garden_cygpath=$(type -P cygpath || true)
+if [[ -z $_garden_cygpath && -f /usr/bin/cygpath.exe ]]; then
+    _garden_cygpath=/usr/bin/cygpath.exe
+fi
+if [[ -n $_garden_cygpath ]]; then
+    _garden_bash=${BASH:-}
+    if [[ ${_garden_bash,,} != *.exe && -f "${_garden_bash}.exe" ]]; then
+        _garden_bash="${_garden_bash}.exe"
+    fi
+    if [[ -z $_garden_bash || ! -f $_garden_bash ]]; then
+        printf 'GARTEN STOP: laufende Bash-Datei fehlt: %s\n' "$_garden_bash" >&2
+        exit 1
+    fi
+    HALVETH_GARDEN_BASH_EXE=$("$_garden_cygpath" -am "$_garden_bash") || exit 1
+    export HALVETH_GARDEN_BASH_EXE
+    # Keep this one already-native path out of MSYS environment path conversion.
+    export MSYS2_ENV_CONV_EXCL="${MSYS2_ENV_CONV_EXCL:+${MSYS2_ENV_CONV_EXCL};}HALVETH_GARDEN_BASH_EXE"
+fi
 if command -v python >/dev/null 2>&1 && python -c 'import sys; sys.exit(sys.version_info.major != 3)'; then
   exec python -B src/garden.py "$@"
 fi

@@ -91,13 +91,18 @@ export function supportWeight(distance, innerRadius, outerRadius) {
   return 1 - smoother((distance - innerRadius) / (outerRadius - innerRadius));
 }
 
-/** Same yaw/pitch/roll convention as the existing KORRIDOT projection. */
+/** Same yaw/pitch/roll convention as SPACE OPTICS. Identity optics only.
+ * Radial clipping by default; the legacy pre-optical Z bound is opt-in.
+ * This independent reference has no imports and can cross-check the optics.
+ */
 export function projectPoint(point, camera, viewport) {
   vector(point, 'point'); vector(camera, 'camera');
   if (!viewport || typeof viewport !== 'object') throw new TypeError('viewport is required');
-  const { width, height, lens = 1, near = .8, far = 310 } = viewport;
-  for (const [k, v] of Object.entries({ width, height, lens, near, far })) finite(v, k);
-  if (width <= 0 || height <= 0 || lens <= 0 || near <= 0 || far <= near) throw new RangeError('invalid viewport');
+  const { width, height, lens = 1, near = .8, far = 310, clipMode = 'radial' } = viewport;
+  for (const [k, v] of Object.entries({ width, height, lens, near })) finite(v, k);
+  if (far !== Infinity) finite(far, 'far');
+  if (width <= 0 || height <= 0 || lens <= 0 || near < 0 || far <= near ||
+      !['radial','cameraDepth'].includes(clipMode)) throw new RangeError('invalid viewport');
   const { yaw = 0, pitch = 0, roll = 0 } = camera;
   for (const [k, v] of Object.entries({ yaw, pitch, roll })) finite(v, k);
   const dx = point.x - camera.x, dy = point.y - camera.y, dz = point.z - camera.z;
@@ -105,10 +110,14 @@ export function projectPoint(point, camera, viewport) {
   const zz = dx * Math.sin(yaw) + dz * Math.cos(yaw);
   const yy = dy * Math.cos(pitch) - zz * Math.sin(pitch);
   const depth = dy * Math.sin(pitch) + zz * Math.cos(pitch);
-  if (depth < near || depth > far) return null;
+  const distance = Math.hypot(dx,dy,dz);
+  const clipDistance = clipMode === 'radial' ? distance : depth;
+  if (!(distance>0) || depth/distance<=1e-9 || clipDistance<near || clipDistance>far) return null;
   const hx = xx * Math.cos(roll) - yy * Math.sin(roll);
   const hy = xx * Math.sin(roll) + yy * Math.cos(roll);
   const focal = Math.min(width * .94, height * 1.03) * lens;
-  return Object.freeze({ x: width * .5 + hx * focal / depth,
-    y: height * .5 - hy * focal / depth, depth, scale: focal / depth });
+  const x = width * .5 + hx * focal / depth, y = height * .5 - hy * focal / depth;
+  const scale = focal / depth;
+  if (![focal,x,y,scale].every(Number.isFinite) || !(focal>0)) return null;
+  return Object.freeze({ x, y, depth, scale });
 }

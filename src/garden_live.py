@@ -212,6 +212,195 @@ def run_command(root, node, command, read, store):
     return 0 if outcome == 'EXITED' and code == 0 else 1
 
 
+# Traceback observer: derived, read-only view over existing execution receipts.
+_PY_HEADER = 'Traceback (most recent call last):'
+_PY_FRAME = re.compile(r'^\s*File "([^"\r\n]+)", line ([0-9]{1,9})(?:, in ([^\r\n]+))?\s*$')
+_ERROR_NAME = re.compile(r'^([A-Za-z_$][A-Za-z0-9_.$]{0,127})(?::.*)?$')
+_JS_FRAME = re.compile(r'^\s+at\s+(.+)$')
+_LOCATION = re.compile(r'^(.+):([0-9]{1,9}):([0-9]{1,9})$')
+_TRACE_LIMIT = 16
+_FRAME_LIMIT = 32
+
+
+def _trace_label(value):
+    # No raw messages, source snippets, credentials, or directory paths in reports.
+    return re.sub(r'[^A-Za-z0-9_.<>$-]', '_', value)[:120]
+
+
+def _trace_frame(pathname, line, function='', column=None):
+    # Query strings / fragments can carry secrets; strip before taking basename.
+    leaf = re.split(r'[?#]', pathname, maxsplit=1)[0].replace('\\', '/').rsplit('/', 1)[-1]
+    frame = {'file': _trace_label(leaf), 'line': int(line),
+             'function': _trace_label(function)}
+    if column is not None:
+        frame['column'] = int(column)
+    return frame
+
+
+def _error_family(error):
+    leaf = (error or '').rsplit('.', 1)[-1]
+    if leaf in {'UnicodeError', 'UnicodeDecodeError', 'UnicodeEncodeError', 'UnicodeTranslateError'}:
+        return 'ENCODING'
+    if leaf in {'PermissionError', 'UnauthorizedError', 'ForbiddenError'}:
+        return 'PERMISSION_REPORTED'
+    if leaf in {'FileNotFoundError', 'FileExistsError', 'NotADirectoryError', 'IsADirectoryError'}:
+        return 'FILESYSTEM'
+    if leaf in {'TypeError', 'ValueError', 'SyntaxError', 'RangeError', 'AssertionError'}:
+        return 'VALIDATION_OR_LOGIC'
+    if leaf in {'TimeoutError', 'ConnectionError', 'ConnectionRefusedError', 'ConnectionResetError'}:
+        return 'IO_OR_TIMEOUT'
+    return 'UNCLASSIFIED'
+
+
+def analyze_traceback(output):
+    """Recognize text patterns, not trusted runtime metadata or proof of a bug."""
+    lines = output.splitlines()
+    traces, active, omitted = [], None, 0
+
+    def finish():
+        nonlocal active, omitted
+        if active is None:
+            return
+        if active['runtime'] == 'NODE_V8' and not active['frame_count']:
+            active = None
+            return
+        active['pattern_complete'] = bool(active['exception'] and active['frame_count'])
+        active['family'] = _error_family(active['exception'])
+        # Python prints caller -> leaf; V8 prints leaf -> caller.
+        active['leaf'] = active.pop('_leaf', None)
+        if len(traces) < _TRACE_LIMIT:
+            traces.append(active)
+        else:
+            omitted += 1
+        active = None
+
+    def begin(runtime, error=None):
+        return {'runtime': runtime, 'exception': error, 'frames': [],
+                'frame_count': 0, 'frames_omitted': 0, '_leaf': None}
+
+    def add_frame(frame):
+        active['frame_count'] += 1
+        if active['runtime'] == 'PYTHON' or active['_leaf'] is None:
+            active['_leaf'] = frame
+        if len(active['frames']) < _FRAME_LIMIT:
+            active['frames'].append(frame)
+        else:
+            active['frames_omitted'] += 1
+
+    for line in lines:
+        if line.strip() == _PY_HEADER:
+            finish()
+            active = begin('PYTHON')
+            continue
+        if active is not None and active['runtime'] == 'PYTHON':
+            frame = _PY_FRAME.fullmatch(line)
+            if frame:
+                add_frame(_trace_frame(frame[1], frame[2], frame[3] or ''))
+                continue
+            if line and not line[0].isspace():
+                error = _ERROR_NAME.fullmatch(line)
+                if error and active['frame_count']:
+                    active['exception'] = error[1]
+                finish()
+            continue
+        if active is not None and active['runtime'] == 'NODE_V8':
+            match = _JS_FRAME.fullmatch(line)
+            if match:
+                body = match[1]
+                function, location = '', body
+                if body.endswith(')') and ' (' in body:
+                    function, location = body[:-1].rsplit(' (', 1)
+                point = _LOCATION.fullmatch(location)
+                if point:
+                    add_frame(_trace_frame(point[1], point[2], function, point[3]))
+                continue
+            finish()
+        error = _ERROR_NAME.fullmatch(line)
+        if error and (error[1].endswith('Error') or error[1] == 'DOMException'):
+            active = begin('NODE_V8', error[1])
+    finish()
+    return {'status': 'TRACE_PATTERN' if traces else 'NO_TRACE_PATTERN',
+            'traces': traces, 'traces_omitted': omitted,
+            'interpretation': 'UNTRUSTED_OUTPUT_PATTERN_NOT_SECURITY_FINDING'}
+
+
+def traceback_report(root, read, store, receipt_id=None, limit=10):
+    """Re-read existing verified ledgers; no subprocess, browser, write, or network."""
+    from garden_jobs import read_jobs, _paths, LOG_CAP_BYTES
+    if not 1 <= limit <= 100:
+        raise ValueError('Traceback-Limit: 1 bis 100')
+    if receipt_id is not None and not re.fullmatch(r'[0-9a-f]{12,32}', receipt_id):
+        raise ValueError('Traceback-ID: 12 bis 32 kleine Hexzeichen')
+    events = read(root)
+    runs = read_runs(root, store)
+    jobs = read_jobs(root, store)
+    nodes = {e['name'] for e in events if e['kind'] in ('seed', 'branch')}
+    records = {}
+    for kind, entries, key in [('RUN', runs, 'runId'), ('JOB', jobs, 'jobId')]:
+        for entry in entries:
+            if entry['node'] not in nodes:
+                raise ValueError('Traceback-Beleg verweist auf fehlenden Knoten')
+            identifier = entry[key]
+            index = (kind, identifier)
+            if entry['kind'].endswith('-start'):
+                records[index] = {'start': entry, 'end': None}
+            elif entry['kind'].endswith('-end'):
+                records[index]['end'] = entry
+    selected = sorted(records.items(), key=lambda item: (
+        (item[1]['end'] or item[1]['start'])['at'], item[0]), reverse=True)
+    if receipt_id is not None:
+        selected = [item for item in selected if item[0][1].startswith(receipt_id)]
+        if len(selected) != 1:
+            raise ValueError('Traceback-ID fehlt oder ist mehrdeutig')
+    total = len(selected)
+    reports = []
+    for (kind, identifier), record in selected[:limit]:
+        start, end = record['start'], record['end']
+        report = {'kind': kind, 'id': identifier, 'started_at': start['at'],
+                  'start_receipt_sha256': start['hash'],
+                  'result': end['result'] if end else 'OPEN',
+                  'exit_code': end['exitCode'] if end else None,
+                  'end_receipt_sha256': end['hash'] if end else None,
+                  'state_effect': 'NOT_MEASURED', 'source_revision': 'NOT_RECORDED'}
+        if end is None:
+            report.update({'capture': 'OPEN_NO_FINAL_OUTPUT', 'status': 'UNKNOWN', 'traces': []})
+            reports.append(report)
+            continue
+        if kind == 'RUN':
+            output = end['output']
+            captured = output.encode('utf-8')
+            possible = len(captured) >= MAX_OUTPUT or '[Ausgabe auf 4096 Bytes begrenzt]' in output
+            report.update({'capture': 'LIMIT_POSSIBLE' if possible else 'NOT_AT_RECORDED_LIMIT',
+                           'output_binding': 'RUN_END_RECEIPT_TEXT',
+                           'output_sha256': sha(captured), 'output_bytes': len(captured),
+                           'decoding_replacement_present': '\ufffd' in output})
+        else:
+            _, _, _, logdir = _paths(root, store)
+            logpath = logdir / (identifier + '.log')
+            if logpath.is_symlink() or not logpath.is_file():
+                raise ValueError('Traceback: Auftragslog fehlt oder ist eine Verknuepfung')
+            with logpath.open('rb') as stream:
+                captured = stream.read(LOG_CAP_BYTES + 1)
+            if len(captured) > LOG_CAP_BYTES or sha(captured) != end['logHash']:
+                raise ValueError('Traceback: Auftragslog stimmt nicht mit dem Beleg ueberein')
+            output = captured.decode('utf-8', 'replace')
+            report.update({'capture': 'TRUNCATED' if end['truncated'] else 'NOT_TRUNCATED_RECORDED',
+                           'output_binding': 'JOB_LOG_SHA256',
+                           'output_sha256': end['logHash'], 'output_bytes': len(captured),
+                           'decoding_replacement_present': '\ufffd' in output})
+        report.update(analyze_traceback(output))
+        if report['status'] == 'NO_TRACE_PATTERN' and (report['capture'] in {'LIMIT_POSSIBLE', 'TRUNCATED'} or report['decoding_replacement_present']):
+            report['status'] = 'UNKNOWN_INCOMPLETE_CAPTURE'
+        reports.append(report)
+    return {'schema': 'console-zero.traceback-observer.v1',
+            'garden_head': events[-1]['hash'] if events else ZERO,
+            'run_head': runs[-1]['hash'] if runs else ZERO,
+            'job_head': jobs[-1]['hash'] if jobs else ZERO,
+            'matched': total, 'returned': len(reports), 'reports': reports,
+            'scope': 'LOCAL_EXPLICIT_RUNS_AND_JOBS_ONLY',
+            'limits': 'PATTERN_ONLY; NO_STATE_OR_AUTHORIZATION_PROOF; NO_RAW_MESSAGES'}
+
+
 def state(root, read, store):
     from garden_jobs import read_jobs
     events = read(root)

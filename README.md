@@ -6,6 +6,27 @@ Console Zero speichert ausgewählte Quellen auf deinem Rechner. Garden zeichnet 
 - **[Garden lokal ausprobieren](#in-drei-minuten-ausprobieren)**. Lege mit Bash und Python einen Knoten an, zeichne einen eigenen Programmlauf auf und öffne dessen Ergebnis mit `./garden live`.
 - **[Materialmodell öffnen](https://juri-halveth.github.io/console-only/?modell=material)**. Beobachte die Bewegung von 960 Zellen und verändere ihre Kopplung in der Werkstatt. Das Modell rechnet mit dimensionslosen Größen.
 
+## Gemeinsamer Entwicklungsstand · 10.12.2026
+
+Der Kandidat verbindet die vorhandene GARDEN-Prozessverwaltung und den
+Traceback-Observer, den lokalen Qwen/NOVA-Adapter, SYNC/Q7-Vertragsprüfungen,
+KORRIDOT-Projektion und Linsenbildzweige sowie den sichtbaren Startschutz.
+Der vorhandene lokale Flugtor-Server liefert ES-Module mit korrektem MIME-Typ:
+
+```bash
+bash garden flugtor --port 0
+```
+
+Die öffentliche Fassung enthält Programmcode, Testfixtures und öffentliche
+Beispielszenen. Private Forschungsarchive, reale NOVA-Inhalte, lokale
+Protokolle und persönliche Pfade bleiben außerhalb des Repositorys.
+Kryptografische Quellbindungen und feste Referenzwerte der Tests verbleiben
+im Adapter, damit der vollständige lokale Offline-Vertrag mit dem extern
+aufbewahrten Originalarchiv weiterhin geprüft werden kann. Die öffentliche
+CI weist die fünf archivabhängigen Auslassungen ausdrücklich aus.
+Sie misst weder echte Modellantworten noch die Hardware eines Nutzers.
+Für echte NOVA-Zugriffe ist `HALVETH_NOVA_CATALOG` ausdrücklich zu setzen.
+
 ## Materialintegration · 17.11.2026
 
 Die [öffentliche Startseite](https://juri-halveth.github.io/console-only/) öffnet die Flugschleuse zum Schwarzen Loch.
