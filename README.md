@@ -6,6 +6,51 @@ Console Zero speichert ausgewählte Quellen auf deinem Rechner. Garden zeichnet 
 - **[Garden lokal ausprobieren](#in-drei-minuten-ausprobieren)**. Lege mit Bash und Python einen Knoten an, zeichne einen eigenen Programmlauf auf und öffne dessen Ergebnis mit `./garden live`.
 - **[Materialmodell öffnen](https://juri-halveth.github.io/console-only/?modell=material)**. Beobachte die Bewegung von 960 Zellen und verändere ihre Kopplung in der Werkstatt. Das Modell rechnet mit dimensionslosen Größen.
 
+## Gemeinsamer Entwicklungsstand · 10.12.2026
+
+Dieser Quellstand verbindet die vorhandene GARDEN-Prozessverwaltung und den
+Traceback-Observer, den lokalen Qwen/NOVA-Adapter, SYNC/Q7-Vertragsprüfungen,
+KORRIDOT-Projektion und Linsenbildzweige sowie den sichtbaren Startschutz.
+Der vorhandene lokale Flugtor-Server liefert ES-Module mit korrektem MIME-Typ:
+
+```bash
+bash garden flugtor --port 0
+```
+
+Die öffentliche Fassung enthält Programmcode, Testfixtures und öffentliche
+Beispielszenen. Private Forschungsarchive, reale NOVA-Inhalte, lokale
+Protokolle und persönliche Pfade bleiben außerhalb des Repositorys.
+Kryptografische Quellbindungen und feste Referenzwerte der Tests verbleiben
+im Adapter, damit der vollständige lokale Offline-Vertrag mit dem extern
+aufbewahrten Originalarchiv weiterhin geprüft werden kann. Die öffentliche
+CI weist die fünf archivabhängigen Auslassungen ausdrücklich aus.
+Sie misst weder echte Modellantworten noch die Hardware eines Nutzers.
+Für echte NOVA-Zugriffe ist `HALVETH_NOVA_CATALOG` ausdrücklich zu setzen.
+
+### Sichtfix und Abnahme
+
+Der normale Flug verwendet die vorhandene synthetische Winkelabbildung ohne
+aufgemalte Horizontmaske oder orange Kontur. `?horizonMask=1` aktiviert nur
+die nichtleuchtende Kugel-Gegenprobe; die Statuszeile bezeichnet sie als
+Geometrietest. Die korrigierte Tiefenordnung und der sichtbare Startschutz
+bleiben erhalten. Das Bild ist keine Vorhersage des Aussehens eines realen
+Schwarzen Lochs. [Projektionsvertrag und Grenzen](specs/cosmos_field_v1.md).
+
+Der lokal abgenommene Ausgangsbaum ist
+`cdc02ca27cac4d0cc9e060da32afdfeea9c3e449`. Am 10.12.2026 bestanden darauf die
+sechs Windows-Prüfstufen Preview, Flugtor, Python, Node, öffentlicher und
+vollständiger lokaler Adaptervertrag. Der Nutzer bestätigte anschließend die
+visuelle Abnahme. Diese Angaben stammen aus seinem Ausführungsprotokoll und
+seiner Sichtprüfung. Sie ersetzen weder GitHub-CI auf dem veröffentlichten
+Commit noch eine physikalische Validierung. Die folgende Dokumentationspflege
+ändert die abgenommenen Renderdateien nicht.
+
+Der [versionierte lokale Einstieg](tools/halveth/README.md) funktioniert aus
+diesem Checkout. Das private Lieferpaket vom 9.12. ist nur für die dort
+gekennzeichneten Forschungs- und historischen Integrationsschritte nötig.
+Der [Qwen-Vertrag](tools/qwen/README.md) beschreibt öffentliche und vollständige
+Offline-Prüfung sowie die ausdrücklich konfigurierte NOVA-Anbindung.
+
 ## Materialintegration · 17.11.2026
 
 Die [öffentliche Startseite](https://juri-halveth.github.io/console-only/) öffnet die Flugschleuse zum Schwarzen Loch.

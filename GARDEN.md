@@ -109,3 +109,46 @@ kann eine unvollständige letzte Zeile hinterlassen, die `verify` dann ablehnt.
 Die Hash-Kette erkennt gewöhnliche Beschädigung, schützt aber nicht gegen
 einen Prozess mit denselben Schreibrechten. Browserdarstellung ist optional:
 die Ereignisse bleiben auch ohne Browser vollständig prüfbar.
+
+## Traceback-Observer
+
+`./garden traceback [RUN_ODER_JOB_ID] [--limit 20]` liest die vorhandenen
+Hash-gebundenen Kurzlauf- und Langauftragsbelege. Es wird kein Programm gestartet.
+Die ID ist vollstaendig oder ein eindeutiges Hex-Praefix (12 bis 32 Zeichen).
+Die Ausgabe ist JSON; Python-Tracebacks und typische Node/V8-Stacks werden
+als Textmuster erkannt. Meldungstexte, Quelltextzeilen, Verzeichnispfade und
+Startargumente werden nicht ausgegeben. Auch Dateinamen und Funktionsnamen
+koennen sensible Angaben enthalten; Berichte bleiben lokal.
+Unvollstaendige Ausgaben bleiben ungeklaert. Das ist kein Nachweis einer
+Schwachstelle, Zustandsaenderung, Quellrevision oder Autorisierung.
+Historische Logs und ihre Formate bleiben unveraendert. Keine Netzsuche.
+
+## Windows-Prozessauflösung
+
+`run` und `job` benutzen denselben Prozessstart. Der vorhandene Git-Bash-
+Launcher bindet seine tatsächliche `bash.exe` als absoluten Windows-Pfad.
+Ein nacktes `bash` oder `bash.exe` startet unter Windows genau diese Datei,
+nicht automatisch die gleichnamige WSL-Brücke. Ohne Bindung wird ein
+expliziter absoluter Pfad verlangt. `python` bezeichnet unter Windows den
+Interpreter, der Garden ausführt. Andere native Programmnamen werden über
+absolute lokale Einträge des geerbten Windows-PATH aufgelöst (kein implizites
+Arbeitsverzeichnis, keine automatische UNC-Suche). Relative explizite Pfade
+werden gegen das Repository aufgelöst; absolute Pfade bleiben ausdrücklich
+gewählt. Mehrdeutige laufwerksrelative und wurzelrelative Pfade werden
+abgewiesen. Batchdateien (.cmd/.bat) benötigen einen ausdrücklich gewählten
+Interpreter; keine automatische Shell. POSIX-Prozessauflösung unverändert.
+
+Die Argumente nach dem Programmnamen werden nicht verändert oder als neuer
+Shelltext ausgewertet. Für Shellbefehle ist `bash -c` ausdrücklich zu wählen.
+Der Windows-Start gibt den gewählten Programmpfad lokal aus; der bisherige
+Belegvertrag bleibt unverändert. Ein fehlender Start ist `SPAWN_ERROR`, ein
+wirklich gestarteter Prozess mit Exitcode 127 bleibt `EXITED` / `127`. Die
+Garden-CLI meldet wie bisher fehlgeschlagene Läufe mit Status 1; der
+ursprüngliche Prozesscode steht im Beleg. Kein automatischer Wiederholversuch,
+kein PATH-Umschreiben, keine Änderungen an WSL, Ollama oder anderen Diensten.
+Der Resolver prüft Existenz und Auswahl, nicht die Vertrauenswürdigkeit einer
+EXE oder die von ihr gestarteten Unterprozesse. Keine Offline-Garantie.
+
+Die Auflösung liegt in `src/garden_process.py` vor dem vorhandenen
+Prozessgruppenstart. POSIX-Prozessgruppen und Windows-Jobobjekte bleiben
+erhalten, einschließlich Abbruch und Freigabe eigener Kindprozesse.

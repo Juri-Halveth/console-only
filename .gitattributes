@@ -1,8 +1,18 @@
 # Preserve source-bound runtime bytes across Windows and Linux checkouts.
 /garden text eol=lf
 src/*.js -text
+src/*.css -text
 src/*.mjs -text
 src/garden_live.html -text
 docs/*.js -text
+docs/*.css -text
 docs/*.mjs -text
 docs/index.html -text
+
+# The offline adapter verifies its complete source bytes on all platforms.
+/tools/qwen/HALVETH-Qwen-NOVA-v3.sh -text
+
+# Keep the local Bash entry and its companion files executable after checkout.
+/tools/halveth/* text eol=lf
+/tests/test_halveth_local.py text eol=lf
+/tools/qwen/*.json text eol=lf

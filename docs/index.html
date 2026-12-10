@@ -76,6 +76,16 @@ h3{font-size:22px;margin:9px 0 13px;overflow-wrap:anywhere}
 [hidden]{display:none!important}.shell{padding:12px clamp(12px,2.6vw,46px) 30px}.top{margin-bottom:12px;gap:8px}.top h1{font-size:clamp(20px,2.5vw,30px);letter-spacing:-.04em;margin:0}.top .micro{letter-spacing:.05em}.grid{display:block}.stage{border-radius:18px}#world{height:calc(100svh - 205px);min-height:430px;max-height:860px}.watch-bar{padding:9px 0 5px}#watchStatus{margin:0 0 8px;color:#c4e8f5;font:12px/1.5 ui-monospace,monospace}.watch-actions{display:flex;gap:8px;flex-wrap:wrap}.watch-actions button{min-height:44px}.watch-actions button:first-child{background:#82e6d0;color:#05251f;border-color:#b6fff1}#recordStatus{color:#a8c8d4;font:11px/1.5 ui-monospace,monospace;margin:7px 0 0}.workshop-head{display:flex;gap:12px;align-items:center;justify-content:space-between;margin:5px 0 15px}.workshop-head h2{margin:0}.workshop-group{margin:18px 0;padding-top:16px;border-top:1px solid #2e586a}#consoleWorkshop{margin-top:16px;padding:18px;border:1px solid #2e586a;border-radius:18px;background:#071c2a}.controls,.pilot-pad{position:static;max-width:none;justify-content:flex-start;margin:10px 0}.controls button,.pilot-pad button{font-size:12px;min-height:42px}.side{max-height:none;overflow:visible;padding:12px;border-radius:12px}.telemetry{align-items:flex-start;text-align:left;margin-bottom:12px}.flight{display:none}.coords{top:auto;bottom:14px}.axis{font-size:10px}.outside{display:none}.flight-focus .watch-bar{padding:8px 14px}.flight-focus #consoleWorkshop{margin:12px}.flight-focus #world{height:calc(100svh - 125px)}
 @media(max-width:620px){.shell{padding:10px}.top{display:block}.top h1{margin:5px 0}.top .micro{font-size:9px}#world{height:calc(100svh - 260px);min-height:360px;max-height:660px}.watch-actions{display:grid;grid-template-columns:1fr 1fr;gap:6px}.watch-actions button{padding:8px 6px;font-size:12px}.coords{top:auto;bottom:10px;font-size:8px;left:10px;right:10px}.axis{font-size:9px}.controls{left:auto;right:auto}.pilot-pad{max-width:none}.workshop-head{align-items:flex-start}#consoleWorkshop{padding:12px}.status{white-space:normal}.time{padding:12px}}
 
+/* Startup feedback is HTML, independent of both canvases and the door script. */
+#roomStartup{position:absolute;z-index:12;left:50%;top:50%;transform:translate(-50%,-50%);width:min(90%,560px);max-height:85%;overflow:auto;box-sizing:border-box;padding:20px;border:1px solid #6fa7bd;border-radius:12px;background:#102633;color:#edfaff;box-shadow:0 12px 40px #000b;text-align:left;font:14px/1.5 system-ui,sans-serif}
+#roomStartup strong{display:block;font-size:17px;margin-bottom:5px;color:#fff}
+#roomStartup p{margin:5px 0;overflow-wrap:anywhere;white-space:pre-line}
+#roomStartup a{display:inline-block;margin-top:8px;color:#9cf4df;text-decoration:underline;padding:5px 0}
+#roomStartup[data-state="error"]{border-color:#e0a077;background:#352018}
+#roomStartup[data-state="degraded"]{top:12px;left:auto;right:12px;transform:none;width:min(78%,410px);max-height:45%;padding:10px 12px;font-size:12px}
+#roomStartup[data-state="degraded"] strong{font-size:13px}
+
+
 .public-ready{border:1px solid #346879;border-radius:19px;padding:clamp(14px,1.8vw,22px);margin:0 0 14px;background:#092234}
 .public-ready h2{color:#e8fff7;font:700 clamp(19px,2.1vw,28px) system-ui,sans-serif;letter-spacing:normal;margin:5px 0 10px;text-transform:none}
 .public-ready p,.public-ready li{color:#bfdce5;font:15px/1.6 system-ui,sans-serif;max-width:850px}
@@ -90,7 +100,7 @@ h3{font-size:22px;margin:9px 0 13px;overflow-wrap:anywhere}
 @media(max-width:650px){.public-ready .public-cta a{flex:1 1 160px;justify-content:center}.public-ready{padding:15px}}
 
 </style>
-<link rel="stylesheet" href="./airlock.css?v=d0bb28c3bfddd83c">
+<link rel="stylesheet" href="./airlock.css?v=4c10c85b2b94496d">
 <meta name="description" content="KORRIDOT macht aufgezeichnete Software-Versuche räumlich erkundbar. Steuere durch eine interaktive 3D-Demo mit synthetischen Daten, Zeitspur und Quellcode.">
 <link rel="canonical" href="https://juri-halveth.github.io/console-only/">
 <meta property="og:type" content="website">
@@ -157,6 +167,7 @@ h3{font-size:22px;margin:9px 0 13px;overflow-wrap:anywhere}
     </div>
   </section>
 </div>
+<section id="roomStartup" data-state="loading" role="status" aria-live="polite" aria-atomic="true"><strong id="roomStartupTitle">Raum startet …</strong><p id="roomStartupDetail">Warte auf die Raummodule und das erste Bild. Bleibt diese Meldung stehen, konnte der Start nicht bestätigt werden. Lokal bitte den Flugtor-Server verwenden: bash garden flugtor --port 0.</p><a id="roomStartupReload" href="./">Seite neu öffnen</a></section>
 <div class="axis">X / Y / Z · FREIER RAUM</div><div class="coords" id="coords">KAMERA Z 0 · T 0/0</div><div class="flight" id="flightStatus">KORRIDOT · WARTET AUF SCRIPT</div><div class="outside">KORRIDOT / RAUMFLUG</div></main><div class="watch-bar"><p id="watchStatus" role="status" aria-live="off">Simulation wird geladen …</p><div class="watch-actions" data-motion-actions aria-label="Szenenaktionen"><button id="watchPause" data-motion-toggle type="button">Pause</button><button id="watchReset" data-motion-restart type="button">Neu starten</button><button id="watchRecord" data-motion-record type="button">Aufnehmen</button><button id="workshopToggle" data-workshop-toggle type="button" aria-expanded="false" aria-controls="consoleWorkshop">Mehr</button></div><p id="recordStatus" role="status">Aufnahme startet nur auf Klick.</p></div>
 </div>
 <section class="public-ready" aria-labelledby="what-is-korridot">
@@ -222,4 +233,4 @@ h3{font-size:22px;margin:9px 0 13px;overflow-wrap:anywhere}
   <span class="airlock-reader" role="status"></span>
   <button class="airlock-skip" type="button" hidden>Direkt zum Flug</button>
 </dialog>
-<script src="./airlock.js?v=684d5aab0828ee83"></script><script src="./preview.js?v=4264b296fd1a812c"></script></body></html>
+<script src="./airlock.js?v=3e4747c9ed117f02"></script><script src="./preview.js?v=ca356c618e5b4787"></script></body></html>

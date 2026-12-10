@@ -1,3 +1,65 @@
+/* Startup supervision, independent of the scene script and WebGL. */
+(() => {
+  'use strict';
+  const panel=document.getElementById('roomStartup');
+  if(!panel)return;
+  const title=document.getElementById('roomStartupTitle');
+  const detail=document.getElementById('roomStartupDetail');
+  const door=document.getElementById('airlock');
+  const world=document.getElementById('world');
+  const warnings=new Map();
+  let ready=false,fatal=null,late=false,elapsed=0,last=performance.now(),lastFrame=last;
+  let shown='';
+  const deadline=12000;
+  const describe=value=>String(value?.message||value||'Unbekannter Fehler').slice(0,240);
+  function paint(){
+    const state=fatal||late?'error':!ready?'loading':warnings.size?'degraded':'ready';
+    const heading=state==='error'?'Raum nicht verfügbar':state==='loading'?'Raum startet …':state==='degraded'?'Raum aktiv · eingeschränkte Funktionen':'Raum bereit';
+    const message=fatal?fatal:late?'Kein bestätigtes Bild im sichtbaren Raum innerhalb von 12 Sekunden.':!ready?'Warte auf Raummodule und das erste Bild.':Array.from(warnings,([name,error])=>name+': '+error).join('\n');
+    const hint=state==='error'?'\nLokal: bash garden flugtor --port 0. Seite neu öffnen; bei erneutem Fehler Browserkonsole prüfen.':'';
+    const key=state+'\n'+message;
+    if(key===shown)return;
+    shown=key;panel.dataset.state=state;panel.hidden=state==='ready';title.textContent=heading;detail.textContent=message+hint;
+  }
+  function fail(name,error){
+    if(!fatal)fatal=name+': '+describe(error);
+    paint();
+  }
+  function warn(name,error){warnings.set(name,describe(error));paint();}
+  function clear(name){if(warnings.delete(name))paint();}
+  function frame(){
+    if(fatal)return;
+    lastFrame=performance.now();
+    if(!ready||late){ready=true;late=false;elapsed=0;paint();}
+  }
+  function visible(){
+    if(document.hidden||door?.open||!world)return false;
+    const box=world.getBoundingClientRect();
+    return box.width>0&&box.height>0&&box.bottom>0&&box.right>0&&box.top<window.innerHeight&&box.left<window.innerWidth;
+  }
+  function watch(){
+    const now=performance.now(),delta=now-last;last=now;
+    if(!visible()){elapsed=0;lastFrame=now;}
+    else if(!fatal){
+      if(!ready||now-lastFrame>=1500)elapsed+=Math.min(delta,1500);else elapsed=0;
+      if(elapsed>=deadline&&!late){late=true;paint();}
+    }
+    window.setTimeout(watch,1000);
+  }
+  const ownScripts=new Set(['airlock.js','preview.js','garden_live.js','space_optics.mjs','horizon_space.mjs','cosmos_renderer.mjs','drift_field.mjs','simulation_models.mjs','btc_time_rail.mjs','openspace_dna.mjs','field_physics.mjs','gg24-funding.mjs']);
+  function own(url){
+    try{const u=new URL(url,location.href);return u.origin===location.origin&&ownScripts.has(u.pathname.split('/').pop());}catch{return false;}
+  }
+  window.addEventListener('error',event=>{
+    const target=event.target;
+    if(target?.tagName==='SCRIPT'&&own(target.src))fail('Skriptstart',target.src.split('/').pop().split('?')[0]+' konnte nicht geladen werden');
+    else if(event.filename&&own(event.filename))fail('Skriptfehler',event.message);
+  },true);
+  document.getElementById('roomStartupReload')?.addEventListener('click',event=>{event.preventDefault();location.reload();});
+  window.__korridotStartup=Object.freeze({frame,fail,warn,clear,failed:()=>!!fatal,snapshot:()=>({ready,fatal,late,warnings:Object.fromEntries(warnings),state:panel.dataset.state})});
+  paint();window.setTimeout(watch,1000);
+})();
+
 /* KORRIDOT's flight entrance, shared by the Bash live server and the static preview. */
 function bindHorizonAirlock(entry, fly) {
   'use strict';

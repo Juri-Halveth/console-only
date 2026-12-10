@@ -1,0 +1,25 @@
+{
+  "schema": "halveth.qwen.sources.v1",
+  "adapter": {
+    "path": "tools/qwen/HALVETH-Qwen-NOVA-v3.sh",
+    "sha256": "3d800312f169a1b6ac08d8de9f28a2909decf6a7fb61ec88e6ac629520beec39",
+    "version": "2026-12-10.q7-sync-equivalence-rules.public-config.1",
+    "predecessors": [
+      "ff0d583d0979d78563a5b926ad2f19a379c296fd9e5924b8722f52f847e92419",
+      "4db66b68ea0e92523d9dfc86a18b3660e920bcb71a2a70af6831f3a8e9b96f38"
+    ]
+  },
+  "sync": {
+    "repository": "Juri-Halveth/sync-paarwege",
+    "commit": "6cacaadb10065fb82f3897120f207fc6b902c115",
+    "path": "paarzeugen.py",
+    "git_blob": "ff01492a798d469ccd3173e0c0fe53dc41dd6f03",
+    "sha256": "ed097179ec4b1bad0544c1961d945ad0355c541467103a1ec691272e39f77b3a"
+  },
+  "q7_archive": {
+    "name": "HALVETH-NOVA-Q7-20261209-141205.zip",
+    "sha256": "4c9357e36c38b03a58f4cc910894de99ff93b205b3bd0559e1777f838d674a1d",
+    "private": true,
+    "public_ci_uses_archive": false
+  }
+}

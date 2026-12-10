@@ -167,7 +167,8 @@ def start_job(root, node, command, timeout, read, store):
         try:
             process = start_process(command, root)
         except OSError as exc:
-            log.write(f'SPAWN_ERROR: {type(exc).__name__}\n'.encode())
+            detail = str(exc).replace('\r', ' ').replace('\n', ' ')[:512]
+            log.write(f'SPAWN_ERROR: {type(exc).__name__}: {detail}\n'.encode('utf-8', 'replace'))
         if process is not None:
             def capture_chunk(chunk):
                 captured['total'] += len(chunk)
