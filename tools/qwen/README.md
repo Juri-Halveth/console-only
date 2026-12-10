@@ -31,7 +31,7 @@ vorhandenen Offline-Verträge mit simulierten Modell- und Speicherantworten.
 python -B tools/qwen/check_contract.py --mode public --sync-core "$core" --bash "$native_bash"
 ```
 
-Der derzeitige Quellstand enthält 57 Tests. Im öffentlichen Lauf bestehen 52;
+Der derzeitige Quellstand enthält 60 Tests. Im öffentlichen Lauf bestehen 55;
 fünf benannte Prüfungen des privaten Q7-Archivs werden sichtbar ausgelassen.
 Der Bericht trägt deshalb `complete:false`. Der Wächter akzeptiert keine
 zusätzlichen oder unbenannten Auslassungen und keine ausgelassenen SYNC-Tests.
@@ -45,7 +45,7 @@ python -B tools/qwen/check_contract.py --mode full --sync-core "$core" --q7-bund
 ```
 
 Dieser Modus verlangt `--require-complete-tests`: keine ausgelassene Prüfung.
-Der Volltest verlangt in dieser Fassung 57 bestandene Tests. Das Archiv bleibt
+Der Volltest verlangt in dieser Fassung 60 bestandene Tests. Das Archiv bleibt
 lokal; es wird weder automatisch kopiert noch hochgeladen. Die Variablen `core`
 und `archive` bezeichnen vorhandene Dateien. Unter Windows ist `native_bash`
 der mit `cygpath -am` ermittelte absolute Pfad der laufenden `bash.exe`.
@@ -55,6 +55,28 @@ Eine bereits vorhandene Ergebnisdatei wird nicht überschrieben. Ohne diese
 Option steht der Beleg als `CONTRACT_RESULT:` in der Konsolenausgabe. Originale
 v1-Forschungsberichte und vorhandene NOVA-Karten werden durch Selbsttests nicht
 verändert. Kein dieser Offline-Läufe misst neue Qwen-Antworten.
+
+## Freigegebene NOVA-Lernbelege als Kontext
+
+Die bisherige Fragefunktion kann zusätzlich einen vom Betreiber explizit
+freigegebenen lokalen Lernbeleg lesen. Dafür sind `HALVETH_NOVA_CATALOG`,
+`HALVETH_NOVA_SOURCE` (der Ordner `nova` des exakten NOVA-Commits
+`64f26c10343f0a92405760abbbff2ded37c499c5`), `HALVETH_REVIEW_SHA256` und für
+Fragen `HALVETH_REVIEW_LOG_DIR` (vorhandener lokaler Ordner) erforderlich.
+Alle 50 gebundenen NOVA-Quelldateien werden als Git-Blobbytes geprüft. Die
+öffentliche Fassung enthält weder eine konkrete persönliche Lernbeleg-ID
+noch den Inhalt oder den Digest einer privaten Lernregel. Keine automatische
+Initialisierung, Migration oder Auswahl eines fremden Katalogs.
+
+Die vorhandene NOVA-Quelle muss aktiv sein, das Tag
+`halveth-operator-accepted-review-v1`, den Locator
+`halveth/review/accepted/<sha256>.json` und das Schema
+`halveth.review.accepted-evidence.v1` haben. Die SHA-256-Bindung und der
+Rücklesecheck prüfen Inhalt und Herkunft innerhalb dieses lokalen Vertrags;
+sie beweisen nicht die Wahrheit beliebiger Aussagen. Nur der Betreiber
+entscheidet, welcher Beleg freigegeben wird. Rohantworten werden nicht als
+Lernregeln importiert. Die normalen Befehle ohne Review-Konfiguration bleiben
+erhalten. Weitere Bedienung: [lokaler Einstieg](../halveth/README.md#nova-review-und-matheurteil).
 
 ## Fachliche Ergebnisse getrennt lesen
 
@@ -77,7 +99,7 @@ Bestand dieses Repositorys. Der lokale Einstieg liegt unter
 [Bedienung aus dem öffentlichen Checkout](../halveth/README.md#öffentlicher-checkout).
 Er wählt diesen Adapter bevorzugt vor älteren Dateien in Downloads.
 `sources.lock.json` bindet die Fassung
-`2026-12-10.q7-sync-equivalence-rules.public-config.1` an ihre exakten Bytes.
+`2026-12-10.q7-sync-equivalence-rules.review.2` an ihre exakten Bytes.
 
 Die bestehende private Windows-Arbeitskopie, der globale Router und echte
 Modellmessungen werden dadurch nicht automatisch migriert. NOVA wird über

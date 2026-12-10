@@ -15,4 +15,6 @@ docs/index.html -text
 # Keep the local Bash entry and its companion files executable after checkout.
 /tools/halveth/* text eol=lf
 /tests/test_halveth_local.py text eol=lf
+/tests/test_nova_proposal.py text eol=lf
+/tests/test_math_judgment.py text eol=lf
 /tools/qwen/*.json text eol=lf
