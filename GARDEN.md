@@ -183,3 +183,20 @@ Der Shell-Adapter unter `tools/qwen` verwendet den ausgewählten vorhandenen NOV
 `sat-vorschlag` verwendet nur den Entwicklungsfall in `development.json` unter `HALVETH_SAT_OUTPUT`. Die zulässigen Varianten sind `shortest_first` und `low_pivot`. Nach einem abgebrochenen Modellaufruf verhindert die vorhandene Anforderungsdatei einen unkontrollierten Neuaufruf. Vor einem weiteren Versuch sind der Serverzustand und das bisherige Protokoll zu prüfen. `sat-beleg` nimmt die zugehörige Auswertung aus `outcome.json` über den NOVA-Writer auf. Rohvorschlag und Ergebnis bleiben getrennte, über den Digest verbundene Versuchsbelege. Der Adapter trainiert keine Gewichte.
 
 Im öffentlichen Workflow läuft die vorhandene Vertragsprüfung mit Original-SYNC und fünf ausdrücklich ausgewiesenen privaten Archivtests. Der lokale Volltest erfordert das gepinnte Q7-Archiv und alle 60 Tests. Die Messläufe gehören in die lokale Prüfung.
+
+### V5 und 79er-Nachtrag über die bestehende Git-Bash-Funktion
+
+Die lokale Funktion `halveth` übergibt den Unterbefehl `forschung` an `tools/halveth/forschung.sh`. Sie bindet den vorhandenen Installationsordner als `HALVETH_LOCAL_ROOT`, den Ausgabeordner mit dem privaten PowerShell-Einstieg als `HALVETH_OUTPUTS` und die Linux-Konsole als `HALVETH_GARDEN_WSL`. Diese drei Adressen gehören in die private Installation. Auf GitHub fehlen die lokalen ZIPs, Messungen, Kataloge und NOVA-Zugangspfade absichtlich.
+
+| Ziel | Aufruf |
+|---|---|
+| Hilfe und tatsächliche Git-Stände | `halveth forschung hilfe` und `halveth forschung version` |
+| Vorgeschriebene SAT-Reihe | `halveth forschung start`, `status --json`, `pause` oder `weiter` mit demselben Präfix |
+| V5 | `halveth forschung v5 start`, `status --json`, `pause` oder `weiter` mit demselben Präfix |
+| Eigene Messnummer | `halveth forschung v5 start --messung N` mit einer ganzen Zahl von 0 bis 1000000000 |
+| Nachtrag | `halveth forschung 79 pruefen`, mit `--voll` beide festgelegten Reihenfolgen erneut auswerten |
+| Mathematikraum | `halveth forschung pruefen`, mit `--voll` zusätzlich die historischen Prüfer einschließlich der Untergrenze |
+
+Ein Start ohne Messnummer wählt V5-Messung 0. Für einen abgebrochenen Auftrag `weiter` verwenden. Der Versuch beginnt erneut, die alten Versuche bleiben erhalten. Nur vollständige, gültige Belege können wiederverwendet werden. Das Feld `verified_v5` bezeichnet den V5-Nachweis. `verified` zählt SAT-Belege. Der Jobname zeigt den um eins erhöhten Messindex.
+
+SAT-Aufträge enthalten beide Git-Commits, Werkzeug- und Dateidigestwerte. Ihre gebundene Linux-Laufzeit bleibt am Messstand. Die aktuelle V5-Pflegequelle liegt im Mathematikraum und verwendet die zwei fest gebundenen Garden-Module. Bei neuen Revisionen die Belegkette erneut prüfen. Kein Umschreiben alter Auftragsschlüssel. Die gemeinsame Sperre `research.lock` gilt für Starts über die eingerichtete Funktion und ihren V5-Einstieg. Status und Pause bleiben benutzbar. Ein paralleler SAT-Start endet bei gesperrtem Controller mit Code 75.
