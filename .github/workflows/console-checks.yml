@@ -27,7 +27,7 @@ jobs:
         shell: bash
         run: |
           python -B tools/build_preview.py
-          git diff --exit-code -- docs
+          git diff HEAD --exit-code -- docs
           test -z "$(git ls-files --others -- docs)"
           node --experimental-vm-modules --test tests/*.test.mjs tests/*.test.cjs
 
@@ -49,7 +49,7 @@ jobs:
         run: python -B tools/build_preview.py
       - name: Verify committed preview matches the source build
         run: |
-          git diff --exit-code -- docs
+          git diff HEAD --exit-code -- docs
           test -z "$(git ls-files --others -- docs)"
       - name: Python integration tests
         run: python -B -m unittest discover -s tests -p 'test_*.py' -q

@@ -16,6 +16,18 @@ exec(compile(raw.split(b"<<'HALVETH_NOVA_PY'\n",1)[1].rsplit(b'\nHALVETH_NOVA_PY
 
 def git(repo,*args):return subprocess.run(['git','-C',str(repo),*args],check=True,capture_output=True).stdout
 
+@contextlib.contextmanager
+def bound_env(values):
+ # Clearing the entire process environment drops empty Git config values on Windows.
+ previous = {key: os.environ.get(key) for key in values}
+ try:
+  os.environ.update(values)
+  yield
+ finally:
+  for key, value in previous.items():
+   if value is None: os.environ.pop(key, None)
+   else: os.environ[key] = value
+
 class NovaProposalTests(unittest.TestCase):
  def setUp(self):
   self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup);self.root=Path(self.tmp.name)
@@ -28,7 +40,7 @@ class NovaProposalTests(unittest.TestCase):
   ns['put'](self.n,ns['REVIEW_PREFIX']+ns['sha'](raw)+'.json',raw,'raw-review',{},extra_tags=[])
   self.args=argparse.Namespace(repo=str(self.repo),state=str(self.root/'state'),task='small local change',files=['a.txt'],slices=[],nova_review=True,adapter=None,sync_core=None,q7_bundle=None)
   self.value={'summary':'test','patch':'--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-one\n+two\n','checks':['actual-path countercheck'],'limits':['missing approval']}
-  env=patch.dict(os.environ,{'HALVETH_REVIEW_SHA256':self.sha});env.start();self.addCleanup(env.stop)
+  self.enterContext(bound_env({'HALVETH_REVIEW_SHA256':self.sha}))
   for name,value in [('proposal_review_runtime',lambda:(ns,self.n)),('pinned_model',lambda:{'digest':h.MODEL_DIGEST})]:
    p=patch.object(h,name,value);p.start();self.addCleanup(p.stop)
   self.calls=[]
@@ -86,37 +98,37 @@ class RuntimeBindingTests(unittest.TestCase):
  def test_modified_adapter_never_executes(self):
   with tempfile.TemporaryDirectory() as td:
    p=Path(td)/'bad.sh';p.write_bytes(b'changed adapter')
-   with patch.dict(os.environ,{'HALVETH_PROPOSAL_ADAPTER':str(p),'HALVETH_NOVA_CATALOG':td,'HALVETH_NOVA_SOURCE':td,'HALVETH_REVIEW_SHA256':'a'*64}):
+   with bound_env({'HALVETH_PROPOSAL_ADAPTER':str(p),'HALVETH_NOVA_CATALOG':td,'HALVETH_NOVA_SOURCE':td,'HALVETH_REVIEW_SHA256':'a'*64}):
     with self.assertRaisesRegex(h.Stop,'Adapter-Pin'):h.proposal_review_runtime()
  def test_missing_source_binding_never_loads_adapter(self):
-  with patch.dict(os.environ,{'HALVETH_PROPOSAL_ADAPTER':'not-opened','HALVETH_NOVA_CATALOG':'','HALVETH_NOVA_SOURCE':''}):
+  with bound_env({'HALVETH_PROPOSAL_ADAPTER':'not-opened','HALVETH_NOVA_CATALOG':'','HALVETH_NOVA_SOURCE':''}):
    with self.assertRaisesRegex(h.Stop,'Katalog-/Quellbindung'):h.proposal_review_runtime()
 
 
 class PublicConfigurationTests(unittest.TestCase):
  def test_no_default_review_digest(self):
-  with patch.dict(os.environ,{'HALVETH_REVIEW_SHA256':''}):
+  with bound_env({'HALVETH_REVIEW_SHA256':''}):
    with self.assertRaisesRegex(h.Stop,'HALVETH_REVIEW_SHA256'):h.review_digest()
  def test_sibling_adapter_without_private_path(self):
-  with patch.dict(os.environ,{'HALVETH_PROPOSAL_ADAPTER':''}):
+  with bound_env({'HALVETH_PROPOSAL_ADAPTER':''}):
    self.assertEqual(h.review_adapter_path(),adapter_path)
    self.assertIn('condition_calculate',h.load_review_adapter())
  def test_dynamic_review_digest_selects_only_approved_record(self):
   n=ns['FakeNova']();b=ns['canon']({'schema':'halveth.review.accepted-evidence.v1','case_id':'second-fixture','source':{'commit':'fixture'},'facts':['Synthetic only.'],'rules':['Keep existing files.']});digest=ns['sha'](b)
   row=ns['put'](n,ns['REVIEW_PREFIX']+digest+'.json',b,ns['REVIEW_TAG'],{})[0]
-  with patch.dict(os.environ,{'HALVETH_REVIEW_SHA256':digest}):
+  with bound_env({'HALVETH_REVIEW_SHA256':digest}):
    c=h.proposal_review_context((ns,n),'test');self.assertEqual(c['accepted_operator_review']['source_id'],row['source_id'])
-  with patch.dict(os.environ,{'HALVETH_REVIEW_SHA256':'f'*64}):
+  with bound_env({'HALVETH_REVIEW_SHA256':'f'*64}):
    with self.assertRaises(ValueError):h.proposal_review_context((ns,n),'test')
  def test_review_question_uses_direct_bound_adapter_not_garden(self):
   with tempfile.TemporaryDirectory() as td:
    p=Path(td);args=argparse.Namespace(command='frage',text='synthetic question',repo=str(p),adapter=str(adapter_path))
-   with patch.dict(os.environ,{'HALVETH_REVIEW_SHA256':'a'*64,'HALVETH_NOVA_CATALOG':td,'HALVETH_NOVA_SOURCE':td,'HALVETH_REVIEW_LOG_DIR':td}),patch.object(h,'repo_root',return_value=p),patch.object(h,'bash_path',return_value=Path('fixture-bash')),patch.object(h.subprocess,'call',return_value=0) as call:
+   with bound_env({'HALVETH_REVIEW_SHA256':'a'*64,'HALVETH_NOVA_CATALOG':td,'HALVETH_NOVA_SOURCE':td,'HALVETH_REVIEW_LOG_DIR':td}),patch.object(h,'repo_root',return_value=p),patch.object(h,'bash_path',return_value=Path('fixture-bash')),patch.object(h.subprocess,'call',return_value=0) as call:
     self.assertEqual(h.existing_adapter(args),0);argv=call.call_args.args[0];self.assertEqual(argv[-3:],[str(adapter_path),'frage','synthetic question']);self.assertNotIn('garden',argv);self.assertFalse(call.call_args.kwargs['shell'])
  def test_question_invalid_adapter_stops_before_child(self):
   with tempfile.TemporaryDirectory() as td:
    p=Path(td);a=p/'unverified.sh';a.write_bytes(b'changed');args=argparse.Namespace(command='frage',text='synthetic question',repo=str(p),adapter=str(a))
-   with patch.dict(os.environ,{'HALVETH_REVIEW_SHA256':'a'*64,'HALVETH_NOVA_CATALOG':td,'HALVETH_NOVA_SOURCE':td,'HALVETH_REVIEW_LOG_DIR':td}),patch.object(h,'repo_root',return_value=p),patch.object(h,'bash_path',return_value=Path('fixture-bash')),patch.object(h.subprocess,'call') as call:
+   with bound_env({'HALVETH_REVIEW_SHA256':'a'*64,'HALVETH_NOVA_CATALOG':td,'HALVETH_NOVA_SOURCE':td,'HALVETH_REVIEW_LOG_DIR':td}),patch.object(h,'repo_root',return_value=p),patch.object(h,'bash_path',return_value=Path('fixture-bash')),patch.object(h.subprocess,'call') as call:
     with self.assertRaisesRegex(h.Stop,'Adapter-Pin'):h.existing_adapter(args)
     call.assert_not_called()
 
