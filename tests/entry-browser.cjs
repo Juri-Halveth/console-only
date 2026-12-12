@@ -142,6 +142,53 @@ async function singleFrameControl(browser, base) {
   }
 }
 
+// Follow a real cross-document history entry before the operator opens the room.
+// Re-check the barrier both on a freshly loaded document and after restoration.
+async function historyCheck(browser, base) {
+  const page = await browser.newPage();
+  page.setDefaultTimeout(15000);
+  const samples = [];
+  let delay = 0;
+  try {
+    await page.addInitScript(observe, true);
+    await page.route('**/*', async route => {
+      const url = new URL(route.request().url());
+      if (url.origin !== base) return route.abort();
+      if (url.pathname === '/preview.js' && delay) {
+        await new Promise(resolve => setTimeout(resolve, delay));
+      }
+      await route.continue();
+    });
+    async function closed(action) {
+      await page.locator('#airlock[open] .airlock-trigger').waitFor();
+      const before = await page.evaluate(() => window.entryFrames.blocked);
+      await page.waitForFunction(n => window.entryFrames.blocked >= n + 4, before);
+      const log = await page.evaluate(() => window.entryFrames);
+      assert.equal(log.early, 0, action + ': ' + JSON.stringify(log));
+      assert.equal(log.shown, 0);
+      samples.push({ action, blocked: log.blocked, early: log.early });
+    }
+    await page.goto(base + '/#horizon');
+    await closed('initial');
+    delay = 350;
+    await page.reload();
+    await closed('reload');
+    delay = 65;
+    await page.goto(base + '/airlock.css');
+    await page.goBack();
+    assert.equal(new URL(page.url()).hash, '#horizon');
+    await closed('back');
+    await page.evaluate(() => { window.entryFrames.held = false; });
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => window.entryFrames.shown >= 2);
+    assert.equal(await page.evaluate(() => window.entryFrames.early), 0);
+    return samples;
+  } finally {
+    await page.close();
+  }
+}
+
+
 async function run(root) {
   const { chromium } = require(process.env.HALVETH_PLAYWRIGHT || 'playwright');
   const { url, server } = await startFlight(root);
@@ -158,8 +205,9 @@ async function run(root) {
     assert.ok(await page.locator('.shell[inert]').isHidden());
     assert.equal(await page.locator('.shell[inert]').count(), 1);
     await page.close();
+    const history = await historyCheck(browser, base);
     const control = await singleFrameControl(browser, base);
-    return { schema: 'flight-entry.v1', chromium: browser.version(), checks, noScript: true, control };
+    return { schema: 'flight-entry.v1', chromium: browser.version(), checks, history, noScript: true, control };
   } finally {
     server.kill();
     await browser?.close();
