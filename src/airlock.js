@@ -7,7 +7,27 @@
   const detail=document.getElementById('roomStartupDetail');
   const door=document.getElementById('airlock');
   const world=document.getElementById('world');
+  const root=document.documentElement;
+  const room=document.querySelector('.shell');
+  const sheet=document.getElementById('airlockStyle');
   const warnings=new Map();
+  let present=null;
+  function cover(state) {
+    room.inert=true;
+    root.dataset.room=state;
+  }
+  function reveal() {
+    if(!ready || fatal || door.open)return;
+    root.dataset.room='visible';
+    room.inert=false;
+  }
+  function prepare(open) {
+    if(!fatal) {
+      present=open;
+      cover('preparing');
+      door.inert=true;
+    }
+  }
   let ready=false,fatal=null,late=false,elapsed=0,last=performance.now(),lastFrame=last;
   let shown='';
   const deadline=12000;
@@ -15,14 +35,16 @@
   function paint(){
     const state=fatal||late?'error':!ready?'loading':warnings.size?'degraded':'ready';
     const heading=state==='error'?'Raum nicht verfügbar':state==='loading'?'Raum startet …':state==='degraded'?'Raum aktiv · eingeschränkte Funktionen':'Raum bereit';
-    const message=fatal?fatal:late?'Kein bestätigtes Bild im sichtbaren Raum innerhalb von 12 Sekunden.':!ready?'Warte auf Raummodule und das erste Bild.':Array.from(warnings,([name,error])=>name+': '+error).join('\n');
-    const hint=state==='error'?'\nLokal: bash garden flugtor --port 0. Seite neu öffnen; bei erneutem Fehler Browserkonsole prüfen.':'';
+    const message=fatal?fatal:late?'Das erste Bild oder eine Aktualisierung fehlt seit mindestens 12 Sekunden.':!ready?'Warte auf Raummodule und das erste Bild.':Array.from(warnings,([name,error])=>name+': '+error).join('\n');
+    const hint=state==='error'?'\nBitte Verbindung prüfen und die Seite neu laden.':'';
     const key=state+'\n'+message;
     if(key===shown)return;
     shown=key;panel.dataset.state=state;panel.hidden=state==='ready';title.textContent=heading;detail.textContent=message+hint;
   }
   function fail(name,error){
     if(!fatal)fatal=name+': '+describe(error);
+    cover('error');
+    if(door.open)door.close();
     paint();
   }
   function warn(name,error){warnings.set(name,describe(error));paint();}
@@ -30,10 +52,18 @@
   function frame(){
     if(fatal)return;
     lastFrame=performance.now();
-    if(!ready||late){ready=true;late=false;elapsed=0;paint();}
+    if(ready && !late)return;
+    const first=!ready;
+    ready=true;late=false;elapsed=0;
+    paint();
+    if(first){
+      if(present)present();
+      else reveal();
+    }
   }
   function visible(){
     if(document.hidden||door?.open||!world)return false;
+    if(!ready)return true;
     const box=world.getBoundingClientRect();
     return box.width>0&&box.height>0&&box.bottom>0&&box.right>0&&box.top<window.innerHeight&&box.left<window.innerWidth;
   }
@@ -56,7 +86,8 @@
     else if(event.filename&&own(event.filename))fail('Skriptfehler',event.message);
   },true);
   document.getElementById('roomStartupReload')?.addEventListener('click',event=>{event.preventDefault();location.reload();});
-  window.__korridotStartup=Object.freeze({frame,fail,warn,clear,failed:()=>!!fatal,snapshot:()=>({ready,fatal,late,warnings:Object.fromEntries(warnings),state:panel.dataset.state})});
+  window.__korridotStartup=Object.freeze({frame,fail,warn,clear,prepare,cover,reveal,failed:()=>!!fatal,snapshot:()=>({ready,fatal,late,warnings:Object.fromEntries(warnings),state:panel.dataset.state})});
+  if(!sheet?.sheet || window.getComputedStyle(root).getPropertyValue('--airlock-ready').trim()!=='1')fail('Schleuse','airlock.css konnte nicht geladen werden');
   paint();window.setTimeout(watch,1000);
 })();
 
@@ -64,7 +95,11 @@
 function bindHorizonAirlock(entry, fly) {
   'use strict';
   const door = document.getElementById('airlock');
-  if (!door || typeof door.showModal !== 'function') return;
+  const startup = window.__korridotStartup;
+  if (!door || typeof door.showModal !== 'function') {
+    startup.fail('Schleuse', 'Dieser Browser unterstützt den Türdialog nicht.');
+    return;
+  }
   const trigger = door.querySelector('.airlock-trigger');
   const label = door.querySelector('.airlock-label');
   const skip = door.querySelector('.airlock-skip');
@@ -122,6 +157,7 @@ function bindHorizonAirlock(entry, fly) {
     door.dataset.phase = 'done';
     letters.data = reader.textContent = '';
     door.close();
+    startup.reveal();
     if (enterFlight) fly();
     else entry.focus({preventScroll: true});
   }
@@ -150,7 +186,10 @@ function bindHorizonAirlock(entry, fly) {
   }
 
   function open() {
-    if (door.open) return;
+    if (door.open || startup.failed()) return;
+    if (!startup.snapshot().ready) { startup.prepare(open); return; }
+    startup.cover('closed');
+    door.inert = false;
     door.dataset.phase = 'closed';
     label.textContent = 'Schleuse öffnen';
     trigger.disabled = false;
@@ -193,7 +232,21 @@ function bindHorizonAirlock(entry, fly) {
     event.preventDefault();
     finish(door.dataset.phase !== 'closed');
   });
-  window.addEventListener('pagehide', () => finish(false));
+  // A cached page must return to the same side of the door. Never use
+  // pagehide as permission to enter the room.
+  window.addEventListener('pagehide', () => {
+    if (!door.open) return;
+    clearTimeout(timer);
+    cancelAnimationFrame(warmFrame);
+    clearTimeout(warmTimer);
+    letters.data = reader.textContent = '';
+    door.dataset.phase = 'closed';
+    label.textContent = 'Schleuse öffnen';
+    trigger.disabled = false;
+    skip.hidden = true;
+    if (audio && audio.state !== 'closed') audio.close().catch(() => {});
+    audio = contactNoise = null;
+  });
   const fromAddress = () => { if (location.hash === '#horizon') open(); };
   entry.setAttribute('aria-haspopup', 'dialog');
   entry.setAttribute('aria-controls', door.id);

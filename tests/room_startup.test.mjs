@@ -7,16 +7,28 @@ const src=fs.readFileSync(new URL('../src/airlock.js',import.meta.url),'utf8');
 function fixture(){
   let now=0,timer;
   const nodes=Object.fromEntries(['roomStartup','roomStartupTitle','roomStartupDetail','airlock','world','roomStartupReload'].map(id=>[id,{dataset:{},hidden:false,textContent:'',addEventListener(){}}]));
-  nodes.airlock.open=false;
+  nodes.airlock.open=false;nodes.airlock.close=()=>{nodes.airlock.open=false;};
   nodes.world.getBoundingClientRect=()=>({width:800,height:500,bottom:500,right:800,top:0,left:0});
-  const events={},document={hidden:false,getElementById:id=>nodes[id]},window={innerHeight:900,innerWidth:1000,addEventListener:(name,fn)=>events[name]=fn,setTimeout:fn=>{timer=fn;}};
+  const room={inert:true};
+  nodes.airlockStyle={sheet:{}};
+  const events={},document={hidden:false,documentElement:{dataset:{}},querySelector:()=>room,getElementById:id=>nodes[id]},window={getComputedStyle:()=>({getPropertyValue:()=>"1"}),innerHeight:900,innerWidth:1000,addEventListener:(name,fn)=>events[name]=fn,setTimeout:fn=>{timer=fn;}};
   vm.runInNewContext(src,{window,document,performance:{now:()=>now},location:new URL('http://127.0.0.1:8765/'),URL});
   const g=window.__korridotStartup;
-  return {nodes,document,events,g,tick(n){for(let i=0;i<n;i++){now+=1000;timer();}}};
+  return {nodes,document,events,g,room,tick(n){for(let i=0;i<n;i++){now+=1000;timer();}}};
 }
 test('loading is visible; only a completed frame dismisses it',()=>{
  const f=fixture();assert.equal(f.nodes.roomStartup.dataset.state,'loading');assert.equal(f.nodes.roomStartup.hidden,false);
  f.g.frame();assert.equal(f.nodes.roomStartup.hidden,true);assert.equal(f.g.snapshot().state,'ready');
+});
+test('a prepared door and a completed draw are independent of release',()=>{
+ const f=fixture(),door=f.nodes.airlock;
+ f.g.prepare(()=>{door.open=true;f.g.cover('closed');});
+ f.g.reveal();assert.equal(f.room.inert,true);
+ f.g.frame();assert.equal(door.open,true);assert.equal(f.g.snapshot().ready,true);
+ f.g.reveal();assert.equal(f.room.inert,true);
+ door.close();f.g.reveal();assert.equal(f.room.inert,false);
+ f.g.fail('Renderer','lost');f.g.frame();f.g.reveal();
+ assert.equal(f.room.inert,true);assert.equal(f.document.documentElement.dataset.room,'error');
 });
 test('critical error survives late frames, even if a partial scene was drawn',()=>{
  const f=fixture();f.g.fail('space_optics.mjs',new Error('wrong MIME'));f.g.frame();
