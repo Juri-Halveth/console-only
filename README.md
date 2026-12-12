@@ -243,7 +243,13 @@ auf die Dokumentation oder Portale verweisen, behalten ihre eigenen Rechte.
 
 ## Flugschleuse zum Schwarzen Loch
 
-Mit `bash garden flugtor --pruefen` vergleichst du sieben Flugmodule byteweise mit der gebauten Vorschau und führst die lokalen Node-Tests für Flugobjekte, Horizont und Linsenoptik aus. Im installierten HALVETH-Starter heißen die beiden Aufrufe `halveth flugtor` und `halveth flugtor --pruefen`.
+Mit `bash garden flugtor --pruefen` prüfst du den Arbeitsbaum, in dem du den Befehl ausführst. Er baut die Vorschau zum Vergleich in einem temporären Verzeichnis, prüft alle erzeugten Dateien byteweise und testet Optik, Startlogik und den tatsächlichen HTTP-Einstieg in Chromium. Für den Browserteil brauchst du Playwright mit Chromium. Optional verweist `HALVETH_PLAYWRIGHT` auf das installierte Node-Modul und `HALVETH_BROWSER` auf die Browserdatei. Ohne Browser ist nur der ausdrücklich begrenzte Teiltest `bash garden flugtor --pruefen-ohne-browser` möglich. Der globale Aufruf `halveth flugtor` verwendet die im lokalen Starter festgelegte Arbeitskopie. Vergleiche deren Revision vor der Übernahme mit dem geprüften Stand.
+
+**Was ein bestandener Eingangstest bedeutet**
+
+Beim früheren Kaltstart konnte der Raum schon vor dem Türskript sichtbar sein. Ein nach `opticsReady` gestarteter Test sah die Tür und übersprang genau diese Zeit. Außerdem können die Türflügel schon sichtbar sein, während der Dialog noch keine Eingaben annimmt. Die Messung in `tests/entry-browser.cjs` beginnt deshalb vor den Seitenskripten. Sie hält echte Ressourcen einzeln zurück, prüft Sichtbarkeit und Bedienbarkeit in jedem erfassten Animationszyklus und verlangt nach Freigabe einen sichtbaren Raum. Eine isolierte Gegenprobe macht den Inhalt genau einen Messzyklus sichtbar. Die Prüfung muss diesen Ausschlag erkennen.
+
+Bei jeder neuen Route mit eigener Startbedingung ergänze einen Fall mit angehaltener Pflichtressource und einen erfolgreichen Abschluss. Prüfe bei einem Fehler die gesperrte Szene samt erreichbarem Wiederholungsweg. Lege für die Bedienung den tatsächlichen Zustand des Dialogs zugrunde. Änderungen an `src/` über `python -B tools/build_preview.py` in die Vorschau übernehmen und danach den vollständigen Bash-Test laufen lassen. Die zusätzlichen Interaktions- und Flugtests bleiben in der CI erhalten.
 
 Die Schleuse zum Schwarzen Loch öffnest du in Bash mit `./garden flugtor`. Das startet die mitgelieferte Demo direkt vor dem roten Taster und öffnet sie im Browser. Nach der Warnung übernehmen W/S den Schub, A/D die seitliche Bewegung und die Pfeiltasten den Blick. Auf dem Touchscreen mit einem Finger wischen, um sich umzusehen. Zwei Finger auseinanderziehen, um vorwärtszufliegen, und zusammenziehen, um rückwärtszufliegen. Mit `Home` kommst du zum Eingang des Flugraums zurück. In der bestehenden Ansicht führt „Zum Schwarzen Loch“ zur selben Schleuse.
 

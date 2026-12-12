@@ -250,27 +250,53 @@ class LocalContractTests(unittest.TestCase):
   (tree/'tests').mkdir();write_fixture(tree/'tests/fixture.test.mjs','// local fixture\n')
   shellgit(tree,'add','tests/fixture.test.mjs')
   return record,tree
- def run_integration_fixture(self,tree,fail_at=None,mutate_at_end=False):
+ def flight_report(self):
+  checks=[dict(id=name,blocked=8,early=0,shown=0 if name.endswith('-error') else 2)
+          for name in ('horizon','preparing','landing','touch','world','model','funding','css-error','module-error')]
+  return dict(schema='flight-entry.v1',checks=checks,noScript=True,control=1)
+ def run_integration_fixture(self,tree,fail_at=None,mutate_at_end=False,flight_output=None):
   called=[];actual_run=h.run;actual_executable=h.executable
   def fake_run(argv,**kwargs):
    args=[str(x) for x in argv];name=None
    if 'tools/build_preview.py' in args:name='preview'
    elif 'diff' in args and '--exit-code' in args and '-C' not in args:name='preview_tracked'
    elif 'unittest' in args:name='python'
+   elif 'tests/entry-browser.cjs' in args:name='flight_entry'
    elif args[0]=='node-fixture':name='node'
    elif 'tools/qwen/check_contract.py' in args:name='adapter_full'
    if name is None:return actual_run(argv,**kwargs)
    called.append(name)
    if name=='adapter_full' and mutate_at_end:write_fixture(tree/'a.txt','concurrent change\n')
-   return subprocess.CompletedProcess(args,1 if name==fail_at else 0,b'local fixture result\n',b'')
+   output=b'local fixture result\n'
+   if name=='flight_entry':
+    output=json.dumps(self.flight_report()).encode() if flight_output is None else flight_output
+   return subprocess.CompletedProcess(args,1 if name==fail_at else 0,output,b'')
   with patch.object(h,'default_core',return_value=self.core),patch.object(h,'default_q7',return_value=self.q7),patch.object(h,'bash_path',return_value=self.root/'bound-bash-fixture'),patch.object(h,'executable',side_effect=lambda n:'node-fixture' if n=='node' else actual_executable(n)),patch.object(h,'run',side_effect=fake_run):
    rc=self.quiet(h.integration_tests,self.args)
   return rc,called
  def test_integration_commands_are_ordered_and_recorded(self):
   record,tree=self.integration_fixture();rc,called=self.run_integration_fixture(tree)
-  self.assertEqual(rc,0);self.assertEqual(called,['preview','preview_tracked','python','node','adapter_full'])
+  self.assertEqual(rc,0);self.assertEqual(called,['preview','preview_tracked','python','node','flight_entry','adapter_full'])
   receipt=json.loads(record.read_text());self.assertEqual(receipt['status'],'LOCAL_TESTS_PASSED')
   result=Path(receipt['test_result']);self.assertEqual(h.file_hash(result),receipt['test_result_sha256']);data=json.loads(result.read_text());self.assertTrue(data['passed']);self.assertEqual(data['child_effects'],'NOT_MEASURED')
+  self.assertEqual(data['browser_tests'],'FLIGHT_ENTRY_PASSED')
+ def test_integration_requires_browser_evidence(self):
+  record,tree=self.integration_fixture()
+  for failure,raw in [('flight_entry',None),(None,b''),(None,b'{}')]:
+   rc,called=self.run_integration_fixture(tree,fail_at=failure,flight_output=raw)
+   self.assertEqual(rc,1);self.assertEqual(called[-1],'flight_entry')
+   receipt=json.loads(record.read_text())
+   self.assertEqual(receipt['status'],'LOCAL_TESTS_FAILED')
+   self.assertEqual(json.loads(Path(receipt['test_result']).read_text())['browser_tests'],'FLIGHT_ENTRY_FAILED')
+ def test_browser_receipt_rejects_a_single_early_frame_or_missing_control(self):
+  for change in (dict(control=0),dict(noScript=False)):
+   report=self.flight_report()
+   report.update(change)
+   self.assertFalse(h.verified_flight_entry(json.dumps(report).encode()))
+  for change in (dict(early=1),dict(shown=0),dict(blocked=7),dict(id='touch'),dict(early=False)):
+   report=self.flight_report()
+   report['checks'][0].update(change)
+   self.assertFalse(h.verified_flight_entry(json.dumps(report).encode()))
  def test_integration_stops_after_first_failed_check(self):
   record,tree=self.integration_fixture();rc,called=self.run_integration_fixture(tree,fail_at='python')
   self.assertEqual(rc,1);self.assertEqual(called,['preview','preview_tracked','python']);self.assertEqual(json.loads(record.read_text())['status'],'LOCAL_TESTS_FAILED')

@@ -108,6 +108,20 @@ class KorridotUIStaticTests(unittest.TestCase):
             result = subprocess.run([sys.executable, '-B', str(builder)],
                                     cwd=fixture, capture_output=True, text=True, timeout=10)
             self.assertEqual(result.returncode, 0, result.stderr[:1000])
+            def check_preview():
+                return subprocess.run([sys.executable, '-B', str(builder), '--check'],
+                                      cwd=fixture, capture_output=True, text=True, timeout=10)
+            checked = check_preview()
+            self.assertEqual(checked.returncode, 0, checked.stderr)
+            for name in ('index.html', 'preview.js', 'airlock.css'):
+                target = fixture / 'docs' / name
+                original = target.read_bytes()
+                target.write_bytes(original + b' drift')
+                checked = check_preview()
+                self.assertNotEqual(checked.returncode, 0)
+                self.assertIn(name, checked.stderr)
+                self.assertEqual(target.read_bytes(), original + b' drift')
+                target.write_bytes(original)
             page = (fixture / 'docs/index.html').read_text(encoding='utf-8')
             script = (fixture / 'docs/preview.js').read_text(encoding='utf-8')
             self.assertContains("connect-src 'none'", page)
@@ -122,6 +136,20 @@ class KorridotUIStaticTests(unittest.TestCase):
             for name in imports:
                 self.assertTrue((fixture / 'docs' / name).is_file(),
                                 f'Public preview is missing {name}')
+
+    def test_live_and_packaged_room_start_inert_before_external_resources(self):
+        for markup in (HTML, (ROOT / 'docs/index.html').read_text(encoding='utf-8')):
+            with self.subTest(page=markup.split('<title>', 1)[-1].split('</title>', 1)[0]):
+                critical, body = markup.split('</head>', 1)
+                rule = re.search(r'html:not\(\[data-room="visible"\]\)\s*\.shell\s*\{([^}]+)\}', critical)
+                self.assertIsNotNone(rule)
+                declarations = re.sub(r'\s+', '', rule[1])
+                for barrier in ('opacity:0', 'visibility:hidden', 'pointer-events:none'):
+                    self.assertIn(barrier, declarations.split(';'))
+                self.assertNotRegex(critical, r'<html\b[^>]*data-room="visible"')
+                self.assertRegex(body, r'<div class="shell"[^>]*\binert\b')
+                self.assertLess(body.index('id="roomStartupReload"'), body.index('id="airlockStyle"'))
+                self.assertLess(body.index('<noscript>'), body.index('id="airlockStyle"'))
 
     def test_remote_exposure_remains_explicit_and_text_only(self):
         for fragment in ("default-src 'none'", "script-src 'self'", "connect-src 'self'"):

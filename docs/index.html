@@ -85,6 +85,13 @@ h3{font-size:22px;margin:9px 0 13px;overflow-wrap:anywhere}
 #roomStartup[data-state="degraded"]{top:12px;left:auto;right:12px;transform:none;width:min(78%,410px);max-height:45%;padding:10px 12px;font-size:12px}
 #roomStartup[data-state="degraded"] strong{font-size:13px}
 
+/* Reserve layout for a real first draw. Opacity also covers descendants
+   (including the GPU canvas) that set their own visibility. */
+html:not([data-room="visible"]) { overflow:hidden; background:#090b0c }
+html:not([data-room="visible"]) body { background:#090b0c }
+html:not([data-room="visible"]) .shell { opacity:0; visibility:hidden; pointer-events:none }
+#roomStartup { position:fixed; z-index:20 }
+#roomStartup[data-state="degraded"] { position:absolute }
 
 .public-ready{border:1px solid #346879;border-radius:19px;padding:clamp(14px,1.8vw,22px);margin:0 0 14px;background:#092234}
 .public-ready h2{color:#e8fff7;font:700 clamp(19px,2.1vw,28px) system-ui,sans-serif;letter-spacing:normal;margin:5px 0 10px;text-transform:none}
@@ -100,7 +107,6 @@ h3{font-size:22px;margin:9px 0 13px;overflow-wrap:anywhere}
 @media(max-width:650px){.public-ready .public-cta a{flex:1 1 160px;justify-content:center}.public-ready{padding:15px}}
 
 </style>
-<link rel="stylesheet" href="./airlock.css?v=4c10c85b2b94496d">
 <meta name="description" content="KORRIDOT macht aufgezeichnete Software-Versuche räumlich erkundbar. Steuere durch eine interaktive 3D-Demo mit synthetischen Daten, Zeitspur und Quellcode.">
 <link rel="canonical" href="https://juri-halveth.github.io/console-only/">
 <meta property="og:type" content="website">
@@ -114,7 +120,15 @@ h3{font-size:22px;margin:9px 0 13px;overflow-wrap:anywhere}
 <meta name="twitter:description" content="KORRIDOT macht aufgezeichnete Software-Versuche räumlich erkundbar. Steuere durch eine interaktive 3D-Demo mit synthetischen Daten, Zeitspur und Quellcode.">
 <meta name="twitter:image" content="https://juri-halveth.github.io/console-only/og-korridot.png">
 </head>
-<body><div class="shell" data-motion-scene>
+<body>
+<section id="roomStartup" data-state="loading" role="status" aria-live="polite" aria-atomic="true">
+  <strong id="roomStartupTitle">KORRIDOT · Raum startet …</strong>
+  <p id="roomStartupDetail">Bleibt der Eingang geschlossen, prüfe die Verbindung und lade die Seite neu.</p>
+  <noscript>Für den Raum ist JavaScript erforderlich.</noscript>
+  <a id="roomStartupReload" href="">Seite neu laden</a>
+</section>
+<link rel="stylesheet" id="airlockStyle" href="./airlock.css?v=e14676732f4730d4">
+<div class="shell" data-motion-scene inert>
 <header class="top"><div class="kicker">HALVETH / KORRIDOT</div><h1>Bewegung im Raum.</h1><span class="micro">Simulation · manueller Raumflug</span><button id="horizon" type="button" title="Auf den Horizont ausrichten · W oder zwei Finger auseinanderziehen zum Annähern">Zum Schwarzen Loch</button></header>
 <div id="korridot-demo" class="grid"><main class="stage" aria-label="Perspektivischer 3D-Korridor mit belegten Ereignissen"><canvas id="cosmos" aria-hidden="true"></canvas><canvas id="world" tabindex="0" role="application" aria-label="3D-Flugsimulator: rechte Maustaste halten für Schub und Blickrichtung; auf dem Touchscreen mit einem Finger wischen zum Umsehen, zwei Finger auseinanderziehen zum Vorwärtsfliegen und zusammenziehen zum Rückwärtsfliegen; W vorwärts, S rückwärts, A D seitlich, Q E vertikal; linker Klick wählt Ereignisse aus"></canvas>
 <div class="ship-cockpit">
@@ -167,7 +181,6 @@ h3{font-size:22px;margin:9px 0 13px;overflow-wrap:anywhere}
     </div>
   </section>
 </div>
-<section id="roomStartup" data-state="loading" role="status" aria-live="polite" aria-atomic="true"><strong id="roomStartupTitle">Raum startet …</strong><p id="roomStartupDetail">Warte auf die Raummodule und das erste Bild. Bleibt diese Meldung stehen, konnte der Start nicht bestätigt werden. Lokal bitte den Flugtor-Server verwenden: bash garden flugtor --port 0.</p><a id="roomStartupReload" href="./">Seite neu öffnen</a></section>
 <div class="axis">X / Y / Z · FREIER RAUM</div><div class="coords" id="coords">KAMERA Z 0 · T 0/0</div><div class="flight" id="flightStatus">KORRIDOT · WARTET AUF SCRIPT</div><div class="outside">KORRIDOT / RAUMFLUG</div></main><div class="watch-bar"><p id="watchStatus" role="status" aria-live="off">Simulation wird geladen …</p><div class="watch-actions" data-motion-actions aria-label="Szenenaktionen"><button id="watchPause" data-motion-toggle type="button">Pause</button><button id="watchReset" data-motion-restart type="button">Neu starten</button><button id="watchRecord" data-motion-record type="button">Aufnehmen</button><button id="workshopToggle" data-workshop-toggle type="button" aria-expanded="false" aria-controls="consoleWorkshop">Mehr</button></div><p id="recordStatus" role="status">Aufnahme startet nur auf Klick.</p></div>
 </div>
 <section class="public-ready" aria-labelledby="what-is-korridot">
@@ -216,7 +229,7 @@ h3{font-size:22px;margin:9px 0 13px;overflow-wrap:anywhere}
 <p class="help"><strong>FLUGSTEUERUNG</strong> · V: Belege ein/aus · F: Großansicht · Pfeiltasten: frei drehen · Rechte Maustaste halten: Schub + Blickrichtung lenken · Mit einem Finger wischen zum Umsehen · Zwei Finger auseinanderziehen zum Vorwärtsfliegen, zusammenziehen zum Rückwärtsfliegen · Linke Maustaste: Belege wählen oder Blick ziehen · W/S: vor/zurück · Shift+S: TURBO-Rückflug · X: Notbremse · A/D: seitlich · Q/E: hoch/runter · Shift: Boost · Mausrad: sanfter Geschwindigkeitsschub · Leertaste: Autopilot ausdrücklich an/aus · Home: Eingang · Rückflug/Bremse: Schaltflächen gedrückt halten. OBSERVER: Auf den Raum klicken, dann I/K vor/zurück, J/L seitlich, U/O hoch/runter, B neu vor Kamera positionieren, N zeigen/verbergen. OBS-01 ist eine synthetische Raumentität; ihre Position/T sind Modellwerte, keine aufgezeichneten Belege. BTC-ZEITFLUG: vorhandene geprüfte BTC-Garden-Einträge als Quelle; ▶ BTC-Zeitflug startet OBS-01 entlang der originalen Blockzeitabstände (20 s Zeitraffer). Maus links ziehen = freie 360°-Orbitkamera, Pfeile = Blick drehen, P = Pause/Fortsetzen, ■ = Rückkehr zur normalen Kamera. X/Y/Z bleiben modellierte Positionen. ⚡ TEMPO: Knopf durch ×1 / ×2 / ×4 / ×8 schalten; wirkt auf freien Flug, OBS-01 und Bitcoin-Zeitflug. WARP AN: längerer kontinuierlicher Schub beschleunigt bis zusätzlich ×4, Bremsen setzt den Aufbau zurück. Der BTC-Zeitflug ändert nur sein Abspieltempo, nie die Originalzeitstempel. <strong>FPS</strong> steht oben im Cockpit. Sterne sind modellierte 3D-Punkte, keine realen Messungen.</p>
 <p class="lead">Diese Seite startet keine Befehle und verbindet sich mit keinem Dienst. Für deine eigenen Daten: <code>./garden live</code> im geklonten Projekt starten.</p>
 <div class="legend"><span>Keim &amp; Äste</span><span>Beschreibung</span><span>echter Konsolenlauf</span><span>Portal</span></div><p class="micro" id="heads">DEMO · SYNTHETISCHE DATEN · KEINE LOKALEN DATEIEN</p>
-</section><noscript>Diese Ansicht benötigt JavaScript. Öffne die URL, die ./garden live ausgibt, in einem Browser mit aktivem JavaScript.</noscript>
+</section>
 </div>
 <dialog id="airlock" class="k-airlock" data-phase="closed" aria-label="KORRIDOT · Schleuse zum Schwarzen Loch">
   <div class="airlock-vault" aria-hidden="true">
@@ -233,4 +246,4 @@ h3{font-size:22px;margin:9px 0 13px;overflow-wrap:anywhere}
   <span class="airlock-reader" role="status"></span>
   <button class="airlock-skip" type="button" hidden>Direkt zum Flug</button>
 </dialog>
-<script src="./airlock.js?v=3e4747c9ed117f02"></script><script src="./preview.js?v=ca356c618e5b4787"></script></body></html>
+<script src="./airlock.js?v=c34ac87f56ab42a3"></script><script src="./preview.js?v=61885bde85955857"></script></body></html>
