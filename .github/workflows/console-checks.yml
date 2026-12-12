@@ -43,10 +43,8 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
-      - name: Verify the shipped flight entrance through Bash
-        run: bash garden flugtor --pruefen
       - name: Verify offline preview and source bindings
-        run: python -B tools/build_preview.py
+        run: python -B tools/build_preview.py --check
       - name: Verify committed preview matches the source build
         run: |
           git diff HEAD --exit-code -- docs
@@ -59,6 +57,10 @@ jobs:
         run: |
           npm install --prefix "$RUNNER_TEMP/halveth-browser" --no-save --ignore-scripts playwright@1.62.1
           node "$RUNNER_TEMP/halveth-browser/node_modules/playwright/cli.js" install --with-deps chromium
+      - name: Verify packaged flight entrance from first render through Bash
+        env:
+          HALVETH_PLAYWRIGHT: ${{ runner.temp }}/halveth-browser/node_modules/playwright
+        run: bash garden flugtor --pruefen
       - name: Chromium interaction and checkpoint import tests
         env:
           HALVETH_PLAYWRIGHT: ${{ runner.temp }}/halveth-browser/node_modules/playwright

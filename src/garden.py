@@ -356,7 +356,8 @@ def main(argv=None, root=None):
     flugtor = sub.add_parser('flugtor', help='Flugschleuse mit der mitgelieferten KORRIDOT-Demo öffnen')
     flight_options = flugtor.add_mutually_exclusive_group()
     flight_options.add_argument('--port', type=int, default=0, help='Lokaler Port (0 wählt einen freien Port)')
-    flight_options.add_argument('--pruefen', action='store_true', help='Flugmodule und optische Gegenproben lokal prüfen')
+    flight_options.add_argument('--pruefen', action='store_true', help='Vorschau, Optik und Browserstart prüfen')
+    flight_options.add_argument('--pruefen-ohne-browser', action='store_true', help='Teiltest ohne Browserstart')
     sub.add_parser('status'); sub.add_parser('verify'); sub.add_parser('render'); sub.add_parser('open')
     p = sub.add_parser('traceback', help='Lokale Tracebacks analysieren')
     p.add_argument('receipt_id', nargs='?')
@@ -387,16 +388,22 @@ def main(argv=None, root=None):
             from garden_jobs import status_jobs
             status_jobs(root, store)
         elif args.action in ('live', 'flugtor'):
-            if args.action == 'flugtor' and args.pruefen:
-                for asset in ('airlock.css', 'airlock.js', 'drift_field.mjs', 'drift_art.mjs',
-                              'drift_celestial.mjs', 'space_optics.mjs', 'horizon_space.mjs'):
-                    if (root/'src'/asset).read_bytes() != (root/'docs'/asset).read_bytes():
-                        raise ValueError(f'{asset}: Vorschau weicht von der Quelle ab')
-                print('Sieben Flugmodule stimmen bytegenau mit der Vorschau überein.', flush=True)
-                return subprocess.run(['node', '--test', 'tests/space_optics.test.mjs',
-                                       'tests/horizon_space.test.mjs', 'tests/drift_field.test.mjs',
-                                       'tests/geometry_occlusion.test.mjs'],
-                                      cwd=root).returncode
+            if args.action == 'flugtor' and (args.pruefen or args.pruefen_ohne_browser):
+                checks = [
+                    [sys.executable, '-B', 'tools/build_preview.py', '--check'],
+                    ['node', '--test', 'tests/space_optics.test.mjs', 'tests/horizon_space.test.mjs',
+                     'tests/drift_field.test.mjs', 'tests/geometry_occlusion.test.mjs',
+                     'tests/room_startup.test.mjs'],
+                ]
+                if args.pruefen:
+                    checks.append(['node', 'tests/entry-browser.cjs'])
+                else:
+                    print('TEILTEST: Browserstart NOT_RUN. Volltest: bash garden flugtor --pruefen', flush=True)
+                for command in checks:
+                    result = subprocess.run(command, cwd=root, env={**os.environ, 'PYTHON': sys.executable})
+                    if result.returncode:
+                        return result.returncode
+                return 0
             from garden_live import serve
             port = getattr(args, 'port', 0)
             if not 0 <= port <= 65535:

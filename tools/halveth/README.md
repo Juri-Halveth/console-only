@@ -26,7 +26,9 @@ Originale und Modellkonfiguration; es startet keinen Modelllauf.
 Ein fehlendes privates Q7-Archiv ist bei einem öffentlichen Clone erwartbar.
 Der globale `halveth`-Router wird nicht umgestellt.
 
-Mit vorhandenem Node, Python und Bash lässt sich der Flugtor-Vertrag prüfen:
+Der Eingangstest benötigt Node, Python, Bash und Playwright mit Chromium.
+`HALVETH_PLAYWRIGHT` und `HALVETH_BROWSER` erlauben getrennte Installationen.
+Der Aufruf prüft die Vorschau ohne sie zu überschreiben.
 
 ```bash
 bash garden flugtor --pruefen
@@ -332,7 +334,7 @@ bash "$halveth_start" integration-diff
 `integration-pruefen` nimmt automatisch den zuletzt vorbereiteten Worktree
 aus dem verwendeten Belegordner. Der angezeigte Arbeitsbaumpfad muss zu
 deinem aktuellen Auftrag gehören. Der Aufruf prüft Vorschau, erzeugte
-Dateien, Python-Suite, Node-Suite und den vollständigen Adaptervertrag mit
+Dateien, Python-Suite, Node-Suite, Browserstart und den vollständigen Adaptervertrag mit
 Originalarchiv. Er fragt kein Modell und übernimmt keine Modellbehauptung
 als Testergebnis.
 
@@ -340,8 +342,15 @@ Erwartet wird am Ende `ERGEBNIS: PASS` beziehungsweise der Integrationsstatus
 `LOCAL_TESTS_PASSED`. Die tatsächlich entdeckten Testzahlen stehen in den
 neuen Logs. Die vollständige native Windows-Ausführung dieses gesamten
 Lieferpakets wurde hier noch nicht gemessen: Dein Lauf ist diese notwendige
-Plattformprüfung. Vollständige Browserprüfungen sind ein eigener Schritt
-der vorhandenen GitHub-CI.
+Plattformprüfung.
+
+Ein erfolgreicher Integrationslauf benötigt `FLIGHT_ENTRY_PASSED` mit
+Messwerten für alle vereinbarten Einstiege und Fehlerfälle. Ein leerer
+Browserbericht, eine fehlende Gegenprobe oder ein einziger vorzeitiger
+Messpunkt stoppt die Integration. Bei einem früheren Abbruch steht im
+Ergebnis `NOT_RUN`. Der Teiltest `bash garden flugtor --pruefen-ohne-browser`
+reicht für die Integration nicht aus. Die GitHub-CI prüft zusätzlich
+Animation, Ton, Steuerung und Flugobjekte.
 
 Die getrennte Arbeitskopie kann für die folgenden Befehle automatisch
 aus ihrem Beleg gelesen werden:

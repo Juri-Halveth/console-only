@@ -3,38 +3,12 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { spawn } = require('node:child_process');
-const { createInterface } = require('node:readline');
+const { startFlight } = require('./flight-server.cjs');
 const { chromium } = require(process.env.HALVETH_PLAYWRIGHT || 'playwright');
 
 const root = path.resolve(__dirname, '..');
 const output = path.resolve(process.env.HALVETH_TEST_OUTPUT || path.join(root, 'evidence/review'));
 const kinds = ['sun-amber', 'sun-blue', 'planet-ring', 'planet-rust', 'planet-tide', 'astronaut', 'burger'];
-
-async function startFlight() {
-  const server = spawn(process.env.PYTHON || 'python', ['-B', 'src/garden.py', 'flugtor'], {
-    cwd: root, env: { ...process.env, CONSOLE_ZERO_NO_BROWSER: '1', PYTHONIOENCODING: 'utf-8' },
-    stdio: ['ignore', 'pipe', 'inherit'],
-  });
-  const lines = createInterface({ input: server.stdout });
-  try {
-    const url = await new Promise((resolve, reject) => {
-      const timeout = setTimeout(() => reject(new Error('Flight server startup timed out')), 10000);
-      server.once('error', err => { clearTimeout(timeout); reject(err); });
-      server.once('exit', code => { clearTimeout(timeout); reject(new Error('Flight server exited: ' + code)); });
-      lines.on('line', line => {
-        const m = line.match(/http:\/\/127\.0\.0\.1:\d+\/#horizon/);
-        if (m) { clearTimeout(timeout); resolve(m[0]); }
-      });
-    });
-    return { url, server };
-  } catch (err) {
-    server.kill();
-    throw err;
-  } finally {
-    lines.close();
-  }
-}
 
 async function portraitStatistics(page) {
   return page.evaluate(async kinds => {

@@ -5,12 +5,6 @@
   const fundingRail=!!window.location?.search&&new URLSearchParams(window.location.search).get('spur')==='gg24';
   const canvas = document.getElementById('world');
   const flightDoor = document.getElementById('airlock');
-  async function waitForVisibleFlight() {
-    while (flightDoor?.open) {
-      await new Promise(resolve => flightDoor.addEventListener('close', resolve, {once:true}));
-      await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
-    }
-  }
   let canvasInView = true;
   if (typeof IntersectionObserver !== 'undefined') {
     new IntersectionObserver(entries => {
@@ -83,9 +77,6 @@
       cosmosError='Raumansicht: '+error.message;startup?.fail(required,error);console.warn(cosmosError);updateCosmosButton();return;
     }
     try {
-      // Do not compile shaders before the existing door animation has ended.
-      if(flightDoor?.open)await waitForVisibleFlight();
-      if(generation!==rendererGeneration)return;
       if(cosmosRenderer)cosmosRenderer.dispose();
       cosmosRenderer=null;
       cosmosRenderer=cosmosCanvas?cosmosModule.createCosmosRenderer(cosmosCanvas):null;
@@ -360,13 +351,19 @@
     syncMaterialControls();
     syncRecordingState();simulationStatus();drawScene();
   }
-  import('./simulation_models.mjs').then(async api=>{
-    if (flightDoor?.open) await waitForVisibleFlight();
+  import('./simulation_models.mjs').then(api=>{
     simulationAPI=api;setupSpatialTools();
     if(simulationMode!=='off')resetSimulation();
     else{syncMaterialControls();simulationStatus();}
   })
-    .catch(error=>{simulationError='Modul nicht geladen: '+error.message;simulationAPI=simulationModel=null;simulationPlaying=false;startup?.warn('simulation_models.mjs',error);simulationStatus();});
+    .catch(error=>{
+      simulationError='Modul nicht geladen: '+error.message;
+      simulationAPI=simulationModel=null;
+      simulationPlaying=false;
+      if(simulationMode==='off')startup?.warn('simulation_models.mjs',error);
+      else startup?.fail('simulation_models.mjs',error);
+      simulationStatus();
+    });
   if(simulationSelect)simulationSelect.addEventListener('change',()=>{simulationMode=simulationSelect.value;resetSimulation();});
   if(simulationPause)simulationPause.addEventListener('click',toggleSimulation);
   simulationSpeed?.addEventListener('input',()=>{simulationLast=null;simulationStatus();});
@@ -541,7 +538,7 @@
   const TAU = Math.PI * 2;
   const STEP = 20;
   const FIRST = 32;
-  let snapshot = null;
+  let snapshot = null, fundingReady = false;
   let ordered = [];
   let selected = null;
   let auto = true;
@@ -1570,7 +1567,9 @@
     trackSpatialFrame();view = camera();
     if (!observer.ready) observerHome();
     updateSceneReadouts();
-    if (!canvasInView && recorder?.state !== 'recording') return false;
+    // A restored scroll position or a deep link may start below the canvas.
+    // Draw once behind the barrier, then keep the offscreen pause policy.
+    if (!canvasInView && recorder?.state !== 'recording' && (!startup || startup.snapshot().ready)) return false;
     setCanvasSize();
     ctx.setTransform(resolution,0,0,resolution,0,0);
     targets=[];
@@ -1643,9 +1642,10 @@
     }
     drawZoomWake();
     captureRecordingFrame();
-    // Only the completed, visible draw path with all mandatory modules can
-    // dismiss the independent loading panel. A black background alone is not readiness.
-    if(spaceOptics&&horizonSpace&&cosmosModule&&width>1&&height>1&&(!viewingPoint||simulationModel))startup?.frame();
+    // Only a completed draw with the requested model and data may arm the
+    // door. The opaque shell keeps this first draw off the visible surface.
+    if(spaceOptics && horizonSpace && cosmosModule && width>1 && height>1 &&
+        (simulationMode==='off' || simulationModel) && (fundingRail ? fundingReady : snapshot))startup?.frame();
     return true;
   }
   function updateSceneReadouts() {
@@ -2185,8 +2185,9 @@
       const intro=document.querySelector('.public-ready');if(intro)intro.hidden=true;
       connection.textContent='GG24 · Gitcoin und OP Mainnet';connection.classList.remove('off');
       heads.textContent='Zwei Berichte (USD) · Antrag und Übertragung (DAI) · T nach Quelle';
-      refreshTimeline();redraw();showDetail();
-    }catch(error){connection.textContent='Förder-Zeitspur konnte nicht geladen werden · '+error.message;startup?.warn('gg24-funding.mjs',error);}
+      fundingReady=true;
+      refreshTimeline();showDetail();redraw();
+    }catch(error){connection.textContent='Förder-Zeitspur konnte nicht geladen werden · '+error.message;startup?.fail('gg24-funding.mjs',error);}
   }
 
   async function poll() {
@@ -2197,6 +2198,7 @@
       if(!Array.isArray(data.garden)||!Array.isArray(data.runs)||!Array.isArray(data.jobs))throw new Error('Ungültiger Belegzustand');
       connection.textContent='● LOKAL LIVE · 2 S';connection.classList.remove('off');
       if(!snapshot||snapshot.gardenHead!==data.gardenHead||snapshot.runHead!==data.runHead||snapshot.jobHead!==data.jobHead){
+        startup?.clear('Live-Daten');
         snapshot=data;ordered=entryList(data);
         rebuildBitcoinRail();
         slider.max=String(ordered.length);
@@ -2209,6 +2211,7 @@
         ' / AUFTRÄGE '+data.jobs.length+' EREIGNISSE · '+String(data.jobHead).slice(0,16)+
         ' · X/Y/Z = MODELL · T = BELEGZEIT · KEIN AUTOMATISCHER GITHUB-ABRUF';
     } catch(error) {
+      if(!snapshot)startup?.warn('Live-Daten',error);
       connection.textContent='● ANGEHALTEN · '+error.message;connection.classList.add('off');
     }
   }

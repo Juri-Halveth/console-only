@@ -901,6 +901,36 @@ def integration_resume(args):
     return 0 if receipt["status"] == "PREPARED_REQUIRES_TESTS" else 1
 
 
+def verified_flight_entry(raw):
+    """Require measurements from the prescribed routes, including post-release controls."""
+    try:
+        report = strict_json(raw)
+    except (ValueError, Stop):
+        return False
+    if not isinstance(report, dict) or report.get("schema") != "flight-entry.v1" or report.get("noScript") is not True:
+        return False
+    if type(report.get("control")) is not int or report["control"] != 1:
+        return False
+    expected = {"horizon", "preparing", "landing", "touch", "world", "model", "funding", "css-error", "module-error"}
+    checks = report.get("checks")
+    if not isinstance(checks, list) or len(checks) != len(expected):
+        return False
+    for row in checks:
+        if not isinstance(row, dict) or not isinstance(row.get("id"), str) or row["id"] not in expected:
+            return False
+        expected.remove(row["id"])
+        if any(type(row.get(key)) is not int for key in ("blocked", "early", "shown")):
+            return False
+        if row["blocked"] < 8 or row["early"] != 0:
+            return False
+        if row["id"].endswith("-error"):
+            if row["shown"] != 0:
+                return False
+        elif row["shown"] < 2:
+            return False
+    return True
+
+
 def integration_tests(args):
     check_package()
     path, receipt, tree = last_integration(args)
@@ -914,14 +944,16 @@ def integration_tests(args):
                         if p.name.endswith((".test.mjs", ".test.cjs")))
     require(node_files, "Node-Pruefdateien fehlen")
     commands = [
-        ("preview", [sys.executable, "-B", "tools/build_preview.py"]),
+        ("preview", [sys.executable, "-B", "tools/build_preview.py", "--check"]),
         ("preview_tracked", [executable("git"), "diff", "--exit-code", "--", "docs"]),
         ("python", [sys.executable, "-B", "-m", "unittest", "discover", "-s", "tests", "-p", "test_*.py", "-q"]),
         ("node", [node, "--experimental-vm-modules", "--test", *node_files]),
+        ("flight_entry", [node, "tests/entry-browser.cjs"]),
         ("adapter_full", [sys.executable, "-B", "tools/qwen/check_contract.py", "--mode", "full",
                           "--sync-core", str(core), "--q7-bundle", str(archive), "--bash", str(bash),
                           "--output", str(dest / "adapter-contract.json")])]
     checks = []
+    browser = "NOT_RUN"
     before, _, _ = snapshot(tree)
     for name, argv in commands:
         print("PRUEFUNG START:", name, flush=True)
@@ -929,6 +961,12 @@ def integration_tests(args):
         raw = r.stdout + b"\n--- STDERR ---\n" + r.stderr
         save(dest / (name + ".log"), raw)
         row = {"name": name, "exit_code": r.returncode, "log_sha256": digest(raw), "bytes": len(raw)}
+        if name == "flight_entry":
+            row["process_exit_code"] = r.returncode
+            row["measurements_valid"] = verified_flight_entry(r.stdout)
+            if not row["measurements_valid"]:
+                row["exit_code"] = 1
+            browser = "FLIGHT_ENTRY_FAILED" if row["exit_code"] else "FLIGHT_ENTRY_PASSED"
         if name == "preview_tracked":
             untracked = git(tree, "ls-files", "--others", "--exclude-standard", "--", "docs").stdout
             row["untracked_docs"] = untracked.decode("utf-8").splitlines()
@@ -947,7 +985,7 @@ def integration_tests(args):
               "git_observation_stable": before == after, "checks": checks,
               "model_calls_requested": 0, "real_nova_access_requested": False,
               "child_effects": "NOT_MEASURED", "native_windows": os.name == "nt",
-              "browser_tests": "NOT_RUN"}
+              "browser_tests": browser}
     save(dest / "result.json", result)
     receipt["status"] = "LOCAL_TESTS_PASSED" if passed else "LOCAL_TESTS_FAILED"
     receipt["test_result"] = str(dest / "result.json")

@@ -208,7 +208,7 @@ async function main() {
       await expectFlightFocus(page);
       await page.waitForFunction(() => window.flightGpuRequests.length > 0);
       assert.equal(await page.evaluate(() => window.flightGpuRequests.some(request => request.covered)), false,
-        'GPU initialization must wait until the flight is visible');
+        'GPU initialization should finish before the dialog takes focus');
       const { phases, lines } = await page.evaluate(() => window.airlockTestTrace);
       assert.deepEqual(phases, ['closed', 'opening', 'typing', 'holding', 'erasing', 'done']);
       assert.equal(lines[0], '');
@@ -252,14 +252,62 @@ async function main() {
         shutterCenters: { shut, opened }, interior, xAfterThrust: displaced };
     });
 
+    // Hold the real script, without delaying the app or assuming a network speed.
+    for (const javaScriptEnabled of [true, false]) {
+      const page = await browser.newPage({ javaScriptEnabled });
+      let resume;
+      const held = new Promise(resolve => { resume = resolve; });
+      const name = javaScriptEnabled ? 'Barriere vor dem Szenenskript' : 'Eingang ohne JavaScript';
+      try {
+        await page.route('**/*', async route => {
+          const url = new URL(route.request().url());
+          if (url.origin !== origin) return route.abort();
+          if (url.pathname.endsWith('/preview.js')) await held;
+          await route.continue();
+        });
+        if (javaScriptEnabled) await page.addInitScript(() => {
+          const samples = window.gateSamples = [];
+          function sample() {
+            const shell = document.querySelector('.shell');
+            if (shell && document.documentElement.dataset.room !== 'visible') {
+              const style = getComputedStyle(shell);
+              samples.push(shell.inert && style.opacity === '0' && style.visibility === 'hidden');
+            }
+            requestAnimationFrame(sample);
+          }
+          requestAnimationFrame(sample);
+        });
+        await page.goto(origin + '/console-only/', {waitUntil:'commit'});
+        await page.locator('#roomStartupReload').waitFor();
+        await page.locator('.shell').waitFor({state:'attached'});
+        assert.equal(await page.locator('.shell').isVisible(), false);
+        if (javaScriptEnabled) {
+          await page.waitForFunction(() => window.gateSamples.length >= 8);
+          resume();
+          await page.locator('#airlock[open]').waitFor();
+          assert.ok(await page.evaluate(() => window.gateSamples.every(Boolean)));
+          await page.keyboard.press('Escape');
+          await page.locator('html[data-room="visible"] .shell:not([inert])').waitFor();
+        } else {
+          assert.ok(await page.locator('#roomStartup noscript').isVisible());
+        }
+        result.checks.push({ name, passed:true });
+        console.log('PASS ' + name);
+      } finally {
+        resume();
+        await page.close();
+      }
+    }
+
     await check('Kaltstart auf der öffentlichen Startseite', '', {viewport: {width: 1440, height: 900}}, async page => {
       const gate = page.locator('#airlock');
       await page.waitForFunction(() => !window.airlockAudio.available || window.airlockAudio.prepared.length > 0);
       assert.deepEqual(await page.evaluate(() => window.airlockAudio.resumed), []);
       await gate.locator('.airlock-trigger').click();
       await page.waitForFunction(() => document.querySelector('#airlock').dataset.phase === 'holding');
-      assert.equal(await page.evaluate(() => window.__korridotProbe.simulation().state), null);
-      assert.deepEqual(await page.evaluate(() => window.flightGpuRequests), []);
+      assert.ok(await page.evaluate(() => window.__korridotProbe.simulation().state !== null &&
+        window.__korridotProbe.startup().ready && document.querySelector('.shell').inert));
+      assert.ok(await page.evaluate(() => window.flightGpuRequests.length > 0));
       await gate.locator('.airlock-skip').click();
       await expectFlightFocus(page);
       await page.waitForFunction(() => window.__korridotProbe.simulation().state !== null && window.flightGpuRequests.length > 0);
@@ -269,12 +317,14 @@ async function main() {
         assert.deepEqual(sound.prepared, ['closed']);
         assert.deepEqual(sound.resumed, ['opening']);
       }
-      return {modelStartedInFlight: true, gpuRequestedInFlight: true};
+      return {preparedBehindDoor: true};
     });
 
     await check('Direktlink, Abbruch, Wiederöffnung und Escape', '#horizon', {}, async page => {
       const gate = page.locator('#airlock');
-      await gate.waitFor();
+      // The shutter is already visible while the model is preparing. Escape
+      // targets the active modal, not the inert painted shutter.
+      await page.locator('#airlock[open]:not([inert]) .airlock-trigger').waitFor();
       await page.keyboard.press('Escape');
       await gate.waitFor({ state: 'hidden' });
       await page.locator('#horizon').click();

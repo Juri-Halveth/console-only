@@ -1,4 +1,5 @@
 /* KORRIDOT pressure door. All surfaces use local gradients and moving parts. */
+:root { --airlock-ready: 1; }
 dialog.k-airlock {
   --wall: #282826;
   --rubber: #100f0e;
@@ -25,7 +26,12 @@ dialog.k-airlock {
     var(--brush), linear-gradient(159deg, #4e4b45, var(--wall) 45%, #15191b 82%);
   font-family: 'Arial Narrow', 'Segoe UI', sans-serif;
 }
-.k-airlock:not([open]) { display: none; }
+/* During preparation the same shutters are painted, without a modal
+   focus trap. Only a completed scene enables the real modal controls. */
+.k-airlock:not([open]) { display:none; }
+[data-room="preparing"] .k-airlock:not([open]) { display:block; pointer-events:none; }
+[data-room="preparing"] .airlock-console { visibility:hidden; }
+[data-room="preparing"] #roomStartup { top:auto; bottom:3%; transform:translateX(-50%); }
 .k-airlock::backdrop { background: #090b0c; }
 .k-airlock *, .k-airlock *::before, .k-airlock *::after { box-sizing: border-box; }
 /* The lintel casts a shadow over the wall. The floor catches the pilot lamp. */
