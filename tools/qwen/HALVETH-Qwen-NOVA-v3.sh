@@ -15,7 +15,9 @@ if [[ ${1:-} == lektion ]]; then
   if (( rc != 0 )); then exit "$rc"; fi
   exit "$sc"
 fi
-if command -v py >/dev/null 2>&1 && py -3.12 -c 'import sys' >/dev/null 2>&1; then
+if [[ -n ${HALVETH_PYTHON:-} ]]; then
+  PY=("$HALVETH_PYTHON")
+elif command -v py >/dev/null 2>&1 && py -3.12 -c 'import sys' >/dev/null 2>&1; then
   PY=(py -3.12)
 elif command -v python3 >/dev/null 2>&1 && python3 -c 'import sys; assert sys.version_info >= (3,10)' >/dev/null 2>&1; then
   PY=(python3)
@@ -30,8 +32,8 @@ from pathlib import Path
 from decimal import Decimal
 from fractions import Fraction
 
-ROOT=Path.home()/'.qwen-research'/'halveth-lessons'/'lucia-001'
-ADAPTER_VERSION='2026-12-10.q7-sync-equivalence-rules.review.2'
+ROOT=Path(os.environ.get('HALVETH_LESSON_ROOT',Path.home()/'.qwen-research'/'halveth-lessons'/'lucia-001'))
+ADAPTER_VERSION='2026-12-12.q7-sync-equivalence-rules.local.1'
 NOVA_CATALOG_SETTING=os.environ.get('HALVETH_NOVA_CATALOG')
 CATALOG=Path(NOVA_CATALOG_SETTING).expanduser() if NOVA_CATALOG_SETTING and NOVA_CATALOG_SETTING.strip() else None
 WORK=CATALOG/'knowledge' if CATALOG is not None else None
@@ -363,8 +365,13 @@ def retrieve(n,query,limit=6):
 class NoRedirect(urllib.request.HTTPRedirectHandler):
  def redirect_request(self,*a,**kw):raise RuntimeError('Unexpected HTTP redirect')
 HTTP=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
+def endpoint():
+ url=os.environ.get('HALVETH_OLLAMA','http://127.0.0.1:11434')
+ match=re.fullmatch(r'http://127\.0\.0\.1:([1-9][0-9]{0,4})',url)
+ check(match and int(match[1])<=65535,'local Ollama endpoint required')
+ return url
 def api(path,data=None,timeout=10):
- req=urllib.request.Request('http://127.0.0.1:11434'+path,data=None if data is None else json.dumps(data).encode(),headers={'Content-Type':'application/json'})
+ req=urllib.request.Request(endpoint()+path,data=None if data is None else json.dumps(data).encode(),headers={'Content-Type':'application/json'})
  with HTTP.open(req,timeout=timeout) as f:return json.load(f)
 REVIEW_TAG='halveth-operator-accepted-review-v1'
 REVIEW_PREFIX='halveth/review/accepted/'
@@ -654,7 +661,12 @@ def campus_snapshot(root):
  return {'root':str(root),'revision':rev,'digest':digest,'space_bytes':space_b,'catalogue_bytes':cat_b,'source':source,'lessons':lessons,'byid':byid,'counts':s['counts']}
 
 def find_campus(explicit=None):
- if explicit:return campus_snapshot(Path(explicit))
+ explicit=explicit or os.environ.get('HALVETH_LERNSTUDIO')
+ if explicit:
+  snapshot=campus_snapshot(Path(explicit))
+  if 'HALVETH_LERNSTUDIO_REVISION' in os.environ:
+   check(snapshot['revision']==os.environ['HALVETH_LERNSTUDIO_REVISION'],'Lernstudio revision mismatch')
+  return snapshot
  known=([CATALOG/'lernstudio'] if CATALOG is not None else [])+[Path.home()/'lernstudio']
  errors=[];valid=[]
  for p in known:
@@ -1701,9 +1713,87 @@ class ConditionTests(unittest.TestCase):
   n.states[q['report_source_id']]['status']='retracted';g=condition_apply(n,condition_demo());self.assertTrue(all(x['status']=='UNGEKLAERT' and x['answer'] is None for x in g['results'] if x['rule'] not in ('linear','geometrie')))
 
 
+def local_status(n):
+ n.verify()
+ pin=os.environ.get('HALVETH_REVIEW_SHA256')
+ if pin:
+  r=accepted_review(n,pin)
+  return dict(status='NOVA_READBACK',source_id=r['source_id'],sha256=r['sha256'])
+ c=find_campus()
+ cards=retrieve(n,'Geometrie',limit=3)
+ check(cards,'no checked learning cards')
+ return dict(status='NOVA_READBACK',cards=[(x['source_id'],x['sha256']) for x in cards],revision=c['revision'],lessons=c['counts']['lessons'])
+
+def sat_research(n,action):
+ """Fixed tool menu. No execution of returned text, no implicit retry."""
+ import threading,time
+ n.verify()
+ root=Path(os.environ['HALVETH_SAT_OUTPUT'])
+ check(root.is_dir(),'existing SAT receipt directory required')
+ if action=='sat-beleg':
+  outcome=bounded_read(root/'outcome.json',MAX)
+  obj=strict(outcome)
+  check(obj['decision'] in ('HYPOTHESIS_REJECTED','INCONCLUSIVE','IMPROVEMENT_CONFIRMED','BLOCKED'),'decision type')
+  raw=bounded_read(root/'proposal.json',MAX)
+  check(obj['proposal_sha256']==sha(raw) and obj['weights_trained'] is False,'proposal link')
+  h=sha(outcome)
+  row,created=put(n,'halveth/sat/evaluation/'+h+'.json',outcome,'halveth-sat-local-evaluation-v1',{'proposal_sha256':sha(raw)},extra_tags=['local-experiment'])
+  n.verify()
+  return dict(status='SAT_RECEIPT',source_id=row['source_id'],sha256=h,created=created)
+ ctx=bounded_read(root/'development.json',8192)
+ obj=strict(ctx)
+ check(set(obj)=={'sha256','variables','clauses','verified_rank','verified_groups'} and HEX.fullmatch(obj['sha256']) and all(type(v)==int and v>0 for k,v in obj.items() if k!='sha256'),'invalid development context')
+ menu=['low_pivot','shortest_first']
+ schema={'type':'object','properties':{'variant':{'type':'string','enum':menu},'reason':{'type':'string'},'countercheck':{'type':'string'}},'additionalProperties':False,'required':['variant','reason','countercheck']}
+ msgs=[{'role':'system','content':'Choose one bounded GF(2) elimination experiment. Reply only as JSON. No commands.'},{'role':'user','content':'Verified development CNF: '+ctx.decode()+' Baseline takes highest bit pivots in original group order. Which variant might reduce row XOR count? low_pivot uses lowest bits, shortest_first sorts equations by weight. Give a German reason and a falsifying check. Require 10% verified end-to-end gain over five pairs without regression.'}]
+ req={'model':MATH,'messages':msgs,'format':schema,'stream':False,'options':{'temperature':0,'seed':20261212,'num_ctx':2048,'num_predict':300},'keep_alive':'45s'}
+ def pinned():
+  ms=[m for m in api('/api/tags')['models'] if m['name']==MATH]
+  return len(ms)==1 and ms[0]['digest']==PINS[MATH] and not ms[0].get('remote_host') and not ms[0].get('remote_model')
+ check(pinned(),'model binding')
+ identity={'request':req,'digest':PINS[MATH],'context':sha(ctx),'adapter':ADAPTER_VERSION,'prompt_sha256':sha(canon(msgs)),'script':os.environ.get('HALVETH_ADAPTER_SHA256'),'endpoint':endpoint(),'budget_s':120}
+ job=sha(canon(identity));dest=root/'proposal.json'
+ if dest.exists():
+  raw=bounded_read(dest,MAX)
+  check(sha(raw)==(root/'proposal.sha256').read_text().strip() and strict(raw)['id']==job,'changed proposal or job')
+ else:
+  check(not api('/api/ps')['models'],'another model resident, defer')
+  def free():
+   return int(subprocess.check_output(['nvidia-smi','--query-gpu=memory.free','--format=csv,noheader,nounits'],text=True,timeout=5).strip())
+  before=free();check(before>=10800,'insufficient VRAM headroom')
+  with (root/'request.json').open('xb') as f:f.write(canon(identity))
+  samples=[];stop=threading.Event()
+  def sample():
+   while not stop.wait(.35):
+    try:
+     ps=api('/api/ps',timeout=3)['models']
+     samples.append([round(time.monotonic()-start,3),free(),[(m['digest'],m['size'],m['size_vram']) for m in ps]])
+    except Exception as exc:samples.append([type(exc).__name__])
+  start=time.monotonic();thread=threading.Thread(target=sample,daemon=True);thread.start()
+  try:
+   response=api('/api/chat',req,timeout=110)
+   check(pinned(),'changed digest')
+   # Measure warm inference separately on a fixed, distinct calibration request.
+   warm=api('/api/chat',dict(model=MATH,stream=False,messages=[{'role':'user','content':'Return the integer result of 1+1.'}],keep_alive=0,options=dict(req['options'],num_predict=8)),timeout=10)
+  finally:
+   stop.set();thread.join(6)
+  body=response.get('message',{}).get('content','')
+  try:
+   out=strict(body.encode())
+   valid=response.get('done_reason')=='stop' and set(out)==set(schema['required']) and out['variant'] in menu and all(isinstance(s,str) and 0<len(s)<=1200 for s in out.values())
+  except (ValueError,TypeError,KeyError):valid=False
+  def metrics(r):return {k:r.get(k) for k in ('done','done_reason','total_duration','load_duration','prompt_eval_count','prompt_eval_duration','eval_count','eval_duration')}
+  raw=canon(dict(id=job,bindings=identity,raw=body,variant=out['variant'] if valid else None,decision='PROPOSED' if valid else 'INVALID_RESULT',cold=metrics(response),warm_calibration=metrics(warm),before_mib=before,samples=samples,weights_trained=False,answer_verified=False))
+  with dest.open('xb') as f:f.write(raw)
+  (root/'proposal.sha256').write_text(sha(raw))
+ row,created=put(n,'halveth/sat/proposal/'+sha(raw)+'.json',raw,'halveth-sat-raw-not-rule-v1',{'job':job},extra_tags=['local-experiment'])
+ n.verify()
+ return dict(status='SAT_RECEIPT',source_id=row['source_id'],sha256=sha(raw),created=created,variant=strict(raw)['variant'])
+
+
 def main():
  parser=argparse.ArgumentParser(description='Existing NOVA <-> Qwen and Lernstudio bridge; exact linear relations; no new workspace.')
- parser.add_argument('command',nargs='?',default='sync',choices=['sync','abruf','frage','geometrie','transfer','campus','wissen','beziehungen','loese','sync-werkzeug','q7-sync','sync-auswertung','regeln','regelpruefung','self-test']);parser.add_argument('value',nargs='*');parser.add_argument('--lernstudio',help='explicit existing local checkout');parser.add_argument('--sync-core',help='exact original paarzeugen.py (required for sync-werkzeug)');parser.add_argument('--q7-bundle',help='exact archived Q7 ZIP for self-test');parser.add_argument('--report-sha256',help='bound original NOVA report digest for sync-auswertung');parser.add_argument('--require-complete-tests',action='store_true',help='self-test fails if any test is skipped');parser.add_argument('--version',action='version',version=ADAPTER_VERSION);a=parser.parse_args();check(not a.require_complete_tests or a.command=='self-test','--require-complete-tests is only valid for self-test');check(len(a.value)<=1 or a.command=='geometrie','quote the query as one argument');value=a.value[0] if a.value else ''
+ parser.add_argument('command',nargs='?',default='sync',choices=['sync','abruf','frage','geometrie','transfer','campus','wissen','beziehungen','loese','sync-werkzeug','q7-sync','sync-auswertung','regeln','regelpruefung','pruefstand','sat-vorschlag','sat-beleg','self-test']);parser.add_argument('value',nargs='*');parser.add_argument('--lernstudio',help='explicit existing local checkout');parser.add_argument('--sync-core',help='exact original paarzeugen.py (required for sync-werkzeug)');parser.add_argument('--q7-bundle',help='exact archived Q7 ZIP for self-test');parser.add_argument('--report-sha256',help='bound original NOVA report digest for sync-auswertung');parser.add_argument('--require-complete-tests',action='store_true',help='self-test fails if any test is skipped');parser.add_argument('--version',action='version',version=ADAPTER_VERSION);a=parser.parse_args();check(not a.require_complete_tests or a.command=='self-test','--require-complete-tests is only valid for self-test');check(len(a.value)<=1 or a.command=='geometrie','quote the query as one argument');value=a.value[0] if a.value else ''
  if a.command=='self-test':
   global SYNC_TEST_CORE,Q7_TEST_BUNDLE
   SYNC_TEST_CORE=a.sync_core;Q7_TEST_BUNDLE=a.q7_bundle
@@ -1719,6 +1809,10 @@ def main():
  if a.command=='frage' and os.environ.get('HALVETH_REVIEW_SHA256') is not None:
   check(bool(os.environ.get('HALVETH_NOVA_SOURCE')) and bool(os.environ.get('HALVETH_REVIEW_LOG_DIR')),'review requires explicit pinned runtime and existing receipt directory')
  n=Nova();print('NOVA WORKSPACE:',WORK,flush=True)
+ if a.command in ('pruefstand','sat-vorschlag','sat-beleg'):
+  check(not a.value,'unexpected argument')
+  result=local_status(n) if a.command=='pruefstand' else sat_research(n,a.command)
+  print('RESULT:',json.dumps(result,ensure_ascii=False));return 0
  if a.command=='sync':check(not a.value,'sync takes no query');result=sync(n)
  elif a.command=='abruf':n.verify();cards=retrieve(n,value);print(json.dumps(cards,ensure_ascii=False,indent=2));result={'status':'NOVA_RETRIEVAL_VERIFIED' if cards else 'NO_MATCH','cards':len(cards)}
  elif a.command=='regeln':
