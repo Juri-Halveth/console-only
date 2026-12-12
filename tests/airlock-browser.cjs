@@ -322,7 +322,9 @@ async function main() {
 
     await check('Direktlink, Abbruch, Wiederöffnung und Escape', '#horizon', {}, async page => {
       const gate = page.locator('#airlock');
-      await gate.waitFor();
+      // The shutter is already visible while the model is preparing. Escape
+      // targets the active modal, not the inert painted shutter.
+      await page.locator('#airlock[open]:not([inert]) .airlock-trigger').waitFor();
       await page.keyboard.press('Escape');
       await gate.waitFor({ state: 'hidden' });
       await page.locator('#horizon').click();
