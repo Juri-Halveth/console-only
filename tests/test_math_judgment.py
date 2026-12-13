@@ -15,6 +15,18 @@ def congr(lo,hi,m,r,c):return {'id':'C','kind':'bounded_congruence','facts':{'lo
 def linear(eq,query,claim,extra=None,domain='Q'):return {'id':'L','kind':'linear_functional','facts':{'domain':domain,'variables':['x','y'],'equations':eq,'additional_constraints':extra or [],'query':query,'claim':claim}}
 def ref(c):return h.math_reference(ns,c)
 
+@contextlib.contextmanager
+def bound_env(values):
+ # Clearing the entire process environment drops empty Git config values on Windows.
+ previous = {key: os.environ.get(key) for key in values}
+ try:
+  os.environ.update(values)
+  yield
+ finally:
+  for key, value in previous.items():
+   if value is None: os.environ.pop(key, None)
+   else: os.environ[key] = value
+
 class MathTests(unittest.TestCase):
  def test_T04_wrong_verdict_right_calculation(self):
   r=ref(poly(['3','2'],'4','12'));self.assertEqual(r['evidence'],{'computed':'11','observed':'12'});self.assertEqual(r['verdict'],'NEIN');v=h.math_model_check(r,{'verdict':'JA','evidence':r['evidence']});self.assertEqual((v['state'],v['verdict_matches'],v['evidence_matches']),('MODEL_CONTRADICTION',False,True))
@@ -62,7 +74,7 @@ class IntegrationTests(unittest.TestCase):
   self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup);self.root=Path(self.tmp.name)
   self.n=ns['FakeNova']();b=ns['canon']({'schema':'halveth.review.accepted-evidence.v1','case_id':'synthetic-math','source':{'commit':'fixture'},'facts':['Historical example only.'],'rules':['Use independent mathematical calculation.']});self.sha=ns['sha'](b);self.sid=ns['put'](self.n,ns['REVIEW_PREFIX']+self.sha+'.json',b,ns['REVIEW_TAG'],{})[0]['source_id']
   self.req={'schema':h.MATH_SCHEMA,'cases':[poly(['3','2'],'4','12')]};self.input=self.root/'input.json';self.input.write_bytes(h.encode(self.req));self.args=SimpleNamespace(input=str(self.input),demo=False,qwen=True,answer=None,state=str(self.root/'state'))
-  env=patch.dict(os.environ,{'HALVETH_REVIEW_SHA256':self.sha});env.start();self.addCleanup(env.stop)
+  self.enterContext(bound_env({'HALVETH_REVIEW_SHA256':self.sha}))
   for k,v in [('proposal_review_runtime',lambda:(ns,self.n)),('load_review_adapter',lambda:ns),('pinned_model',lambda:{'digest':h.MODEL_DIGEST})]:
    x=patch.object(h,k,v);x.start();self.addCleanup(x.stop)
   self.calls=[]
@@ -97,7 +109,7 @@ class PublicOfflineMathTests(unittest.TestCase):
  def test_demo_requires_no_nova_or_model(self):
   with tempfile.TemporaryDirectory() as td:
    args=SimpleNamespace(input=None,demo=True,qwen=False,answer=None,state=td)
-   with patch.dict(os.environ,{'HALVETH_NOVA_CATALOG':'','HALVETH_NOVA_SOURCE':'','HALVETH_REVIEW_SHA256':'','HALVETH_PROPOSAL_ADAPTER':''}),patch.object(h,'proposal_review_runtime',side_effect=AssertionError('NOVA must not run')),patch.object(h,'http_json',side_effect=AssertionError('model must not run')),contextlib.redirect_stdout(io.StringIO()):
+   with bound_env({'HALVETH_NOVA_CATALOG':'','HALVETH_NOVA_SOURCE':'','HALVETH_REVIEW_SHA256':'','HALVETH_PROPOSAL_ADAPTER':''}),patch.object(h,'proposal_review_runtime',side_effect=AssertionError('NOVA must not run')),patch.object(h,'http_json',side_effect=AssertionError('model must not run')),contextlib.redirect_stdout(io.StringIO()):
     self.assertEqual(h.math_judgment(args),0)
    result=json.loads(next(Path(td).glob('*/result.json')).read_bytes());self.assertIsNone(result['review']);self.assertIsNone(result['source_records_and_status_unchanged']);self.assertEqual(result['model_calls'],0)
    self.assertEqual([r['reference']['verdict'] for r in result['results']],['NEIN','JA','UNBESTIMMT','JA','JA','UNBESTIMMT'])

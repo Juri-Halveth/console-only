@@ -99,7 +99,7 @@ Bestand dieses Repositorys. Der lokale Einstieg liegt unter
 [Bedienung aus dem öffentlichen Checkout](../halveth/README.md#öffentlicher-checkout).
 Er wählt diesen Adapter bevorzugt vor älteren Dateien in Downloads.
 `sources.lock.json` bindet die Fassung
-`2026-12-10.q7-sync-equivalence-rules.review.2` an ihre exakten Bytes.
+`2026-12-12.q7-sync-equivalence-rules.local.1` an ihre exakten Bytes.
 
 Die bestehende private Windows-Arbeitskopie, der globale Router und echte
 Modellmessungen werden dadurch nicht automatisch migriert. NOVA wird über

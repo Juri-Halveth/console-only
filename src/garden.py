@@ -349,6 +349,9 @@ def main(argv=None, root=None):
     p = sub.add_parser('job'); p.add_argument('--timeout', type=int, default=900); p.add_argument('node'); p.add_argument('command', nargs=argparse.REMAINDER)
     p = sub.add_parser('cancel'); p.add_argument('job_id')
     sub.add_parser('jobs')
+    p = sub.add_parser('forschung', help='Lokale SAT-Prüfwarteschlange unter Linux')
+    p.add_argument('operation', choices=('start', 'status', 'pause', 'weiter'))
+    p.add_argument('--json', action='store_true')
     sub.add_parser('live')
     flugtor = sub.add_parser('flugtor', help='Flugschleuse mit der mitgelieferten KORRIDOT-Demo öffnen')
     flight_options = flugtor.add_mutually_exclusive_group()
@@ -377,6 +380,10 @@ def main(argv=None, root=None):
         elif args.action == 'cancel':
             from garden_jobs import cancel_job
             cancel_job(root, args.job_id, store)
+        elif args.action == 'forschung':
+            if sys.platform != 'linux': raise ValueError('Für Forschung den gebundenen WSL-Router verwenden')
+            from garden_research import research
+            return research(root, store, args.operation, args.json)
         elif args.action == 'jobs':
             from garden_jobs import status_jobs
             status_jobs(root, store)
