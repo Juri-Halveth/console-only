@@ -160,6 +160,21 @@ def inventory(d):
     }
 
 
+def bound_result(attempt, j, status):
+    """Apply the same binding to new and cached receipts, including timeouts."""
+    try:
+        result = load(attempt / "result.json")
+        return (
+            isinstance(result, dict)
+            and result.get("execution") == status
+            and result.get("source") == j["sha256"]
+            and result.get("variant") == j["variant"]
+            and isinstance(result.get("decision"), str)
+        )
+    except (OSError, ValueError):
+        return False
+
+
 def valid(attempt, j):
     try:
         mark = load(attempt / "complete.json")
@@ -168,7 +183,7 @@ def valid(attempt, j):
             and load(attempt / "job.json") == j
             and mark["outputs"] == inventory(attempt)
             and mark["execution"] in ("DONE", "TIMEOUT")
-            and load(attempt / "result.json")["execution"] == mark["execution"]
+            and bound_result(attempt, j, mark["execution"])
             and load(attempt / "end.json")["execution"] == mark["execution"]
         )
     except (ValueError, OSError, KeyError):
@@ -270,9 +285,9 @@ def watch(d, j, unit, pause, notify):
             else "FAILED"
         )
     if execution is None and (d / "result.json").is_file():
-        result = load(d / "result.json")
-        execution = result["execution"]
-        if result["source"] != j["sha256"] or result["variant"] != j["variant"]:
+        try:
+            execution = load(d / "result.json")["execution"]
+        except (OSError, ValueError, KeyError, TypeError):
             execution = "INVALID_RESULT"
     return execution or "FAILED", p.returncode
 
@@ -332,6 +347,8 @@ def process(base, jobs):
             hypothesis="PENDING",
         )
 
+        reserved_until = 0
+
         def update(phase):
             elapsed = used + time.monotonic() - start
             state.update(
@@ -339,7 +356,9 @@ def process(base, jobs):
                 updated=_now(),
                 remaining_s=max(0, round(limit - elapsed, 2)),
             )
-            save(account, {"used": elapsed})
+            # A lost controller cannot reconcile elapsed time. Charge the full
+            # attempt on recovery, even if a phase callback saved a later state.
+            save(account, {"used": max(elapsed, reserved_until)})
             save(statepath, state)
 
         summary = []
@@ -365,9 +384,6 @@ def process(base, jobs):
                 if pause.exists():
                     finish("PAUSED")
                     return 0
-                if used + time.monotonic() - start + j["budget"]["wall_s"] > limit:
-                    finish("BUDGET")
-                    return 2
                 if shutil.disk_usage(base).free < j["budget"]["disk_reserve_mib"] * MIB:
                     finish("DISK_LIMIT")
                     return 2
@@ -379,6 +395,10 @@ def process(base, jobs):
                 if failures >= 3:
                     state["blocked"].append([label(j), "retry limit"])
                     continue
+                reservation = used + (time.monotonic() - start) + j["budget"]["wall_s"]
+                if reservation > limit:
+                    finish("BUDGET")
+                    return 2
                 if d and (d / "complete.json").exists():
                     save(
                         d / "invalidated.json",
@@ -399,15 +419,17 @@ def process(base, jobs):
                 )
                 state["next"] = label(jobs[i + 1]) if i + 1 < len(jobs) else None
                 save(d / "start.json", state["running"])
+                reserved_until = reservation
                 update("RUNNING")
                 status, rc = watch(d, j, unit, pause, update)
+                reserved_until = 0
+                has_result = (d / "result.json").is_file()
+                if status == "DONE" or (status == "TIMEOUT" and has_result):
+                    if not bound_result(d, j, status):
+                        status = "INVALID_RESULT"
                 save(d / "end.json", dict(at=_now(), execution=status, exit=rc))
                 state["running"] = None
-                if status != "DONE" and not (
-                    status == "TIMEOUT"
-                    and (d / "result.json").exists()
-                    and load(d / "result.json")["execution"] == "TIMEOUT"
-                ):
+                if status != "DONE" and not (status == "TIMEOUT" and has_result):
                     state["blocked"].append([label(j), status])
                     update(status)
                     if status == "INTERRUPTED":
