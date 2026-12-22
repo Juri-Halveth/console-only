@@ -195,7 +195,7 @@ neue Einstieg erfindet daher keine automatische Routermigration.
 bash "$halveth_start" --repo "$halveth_repo" pruefen
 ```
 
-Die öffentliche Fassung mit expliziter Katalogkonfiguration enthält **60 Tests**.
+Die öffentliche Fassung mit expliziter Katalogkonfiguration enthält **67 Tests**.
 Erwartet wird `VOLLSTAENDIGER VERTRAG: PASS`, ohne ausgelassene Prüfungen.
 Der Original-SYNC-Kern und das Original-Q7-Archiv werden per Hash gebunden.
 Der Lauf verwendet simulierte Modell-/NOVA-Antworten; er braucht keine GPU
