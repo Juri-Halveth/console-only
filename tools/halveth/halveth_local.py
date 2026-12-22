@@ -519,7 +519,7 @@ def exact_hunk_text(patch, repo):
 
 
 # Reuse the already verified NOVA adapter; never initialize or write a workspace here.
-PROPOSAL_REVIEW_ADAPTER_SHA = "d615814fee01c7309d34c380eadabcf1a916d8ec8ef067d3390c31f749daa886"
+PROPOSAL_REVIEW_ADAPTER_SHA = "b221107b2278a390befd6f9fcf4f19eee70c1aa6917dae8689a1ad78e1ef1782"
 # Review identity is operator-selected local configuration, never a published personal source ID.
 def review_digest():
     value = os.environ.get("HALVETH_REVIEW_SHA256", "")
