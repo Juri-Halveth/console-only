@@ -41,7 +41,10 @@ def online():
 
 def history(kind):
     try:
-        d = max(rt.STATE.glob("*-" + kind + "-*"), key=lambda p: p.name)
+        d = rt.latest_album() if kind == "album" else max(
+            rt.STATE.glob("*-" + kind + "-*"), key=lambda p: p.name)
+        if d is None:
+            return "offen"
         stamp = datetime.strptime(d.name[:16], "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc)
         if kind == "album":
             raw = (d / "manifest.json").read_bytes()
@@ -115,7 +118,8 @@ def run(source, remote=False):
         for title, root in (("Album", album), ("Labor", lab)):
             repo = rt.repository(root)
             state = repo["status"]
-            line({"CURRENT": 0, "DIVERGED": 1}.get(state, 2), f"{title} lokal {state} · Tracking-Ref")
+            line({"CURRENT": 0, "DIVERGED": 1}.get(state, 2), f"{title} lokal {state} · Tracking-Ref",
+                 "halveth vier-filme sichten" if title=="Album" and state=="DIRTY" else "halveth status --bindings")
         if remote:
             head, live = repo.get("head"), online()
             line(0 if head and head == live else 2,

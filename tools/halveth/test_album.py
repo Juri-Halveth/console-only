@@ -1,4 +1,5 @@
 """Offline regression tests. All Git operations target disposable fixtures."""
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -83,6 +84,71 @@ class AlbumTests(unittest.TestCase):
         self.assertEqual({r['xy'] for r in d['entries']}, {'D ', '??'})
         self.assertEqual(d['paths']['deleted']['index'], {})
         self.assertEqual(d['paths']['deleted']['working']['sha256'], album._digest(b'new'))
+        rows = {r['xy']: r for r in album.review(self.out)['entries']}
+        self.assertEqual(rows['D ']['base_to_index']['state'], 'DELETED')
+        self.assertEqual(rows['D ']['index_to_working']['state'], 'UNCHANGED')
+        self.assertEqual(rows['??']['base_to_index']['state'], 'UNCHANGED')
+        self.assertEqual(rows['??']['index_to_working']['state'], 'ADDED')
+
+    def test_review_uses_only_snapshot_and_reports_changes_without_source(self):
+        self.put('lane/run.py', b'def private_name():\n    return 1\n')
+        self.git('add', 'lane/run.py')
+        self.git('commit', '-qm', 'lane')
+        self.put('lane/run.py', b'def private_name():\n    return 12\n')
+        self.git('add', 'lane/run.py')
+        self.put('lane/run.py', b'def private_name():\n    return 12\nraise Exception("SECRET")\n')
+        self.put('tests/test_render.py', b'async def foo(): pass\n')
+        self.put('README.md', b'SECRET\nSECRET\n')
+        self.git('mv', 'original', 'other name')
+        self.put('other name', b'content\nchanged\n')
+        album.snapshot(self.root, self.out)
+        self.put('lane/run.py', b'different')
+        with patch.object(album, '_git', side_effect=AssertionError('live operation')):
+            result = album.review(self.out)
+        self.assertEqual(result['scope_counts'], {
+            'test': 1, 'documentation': 1, 'implementation': 1, 'other': 1})
+        self.assertEqual(result['status'], 'REVIEW_REQUIRED')
+        self.assertFalse(result['sync_allowed'])
+        self.assertTrue(all(x['rationale'] is None for x in result['entries']))
+        self.assertNotIn('private_name', json.dumps(result))
+        self.assertNotIn('SECRET', json.dumps(result))
+        rows = {r['path']: r for r in result['entries']}
+        a = rows['lane/run.py']['base_to_index']
+        self.assertEqual((a['byte_delta'], a['lines_added'], a['lines_removed']), (1, 1, 1))
+        self.assertEqual(a['top_level_python'], {'added_or_changed': 1, 'removed_or_changed': 1})
+        b = rows['lane/run.py']['index_to_working']
+        self.assertEqual(b['lines_added'], 1)
+        self.assertEqual(b['top_level_python']['added_or_changed'], 0)
+        self.assertEqual(rows['README.md']['index_to_working']['lines_added'], 2)
+        self.assertEqual(rows['other name']['from'], 'original')
+        self.assertEqual(rows['other name']['base_to_index']['state'], 'UNCHANGED')
+        self.assertEqual(rows['other name']['index_to_working']['state'], 'MODIFIED')
+
+    def test_review_fallbacks_and_integrity(self):
+        self.put('bad.py', b'def oops(\n')
+        self.put('media', b'\x00video')
+        self.put('large.mp4', b'L' * (256*1024+1))
+        self.put('old.txt', b'\xff')
+        album.snapshot(self.root, self.out)
+        result = album.review(self.out)
+        rows = {r['path']: r['index_to_working'] for r in result['entries']}
+        self.assertEqual(rows['bad.py']['analysis'], 'TEXT_ONLY_PARSE_ERROR')
+        self.assertEqual(rows['bad.py']['lines_added'], 1)
+        self.assertEqual(rows['media']['analysis'], 'BINARY')
+        self.assertEqual(rows['large.mp4']['analysis'], 'TOO_LARGE')
+        self.assertEqual(rows['old.txt']['analysis'], 'NON_UTF8')
+        self.assertIsNone(rows['media']['lines_added'])
+        self.assertEqual(rows['large.mp4']['byte_delta'], 256*1024+1)
+        (self.out / 'manifest.sha256').write_bytes(b'changed')
+        with self.assertRaisesRegex(ValueError, 'checksum mismatch'):
+            album.review(self.out)
+
+    def test_review_no_changes_is_not_approval(self):
+        album.snapshot(self.root, self.out)
+        review = album.review(self.out)
+        self.assertEqual(review['status'], 'NO_CHANGES')
+        self.assertEqual(review['count'], 0)
+        self.assertFalse(review['sync_allowed'])
 
     def test_invalid_backup(self):
         self.put('new', b'data')

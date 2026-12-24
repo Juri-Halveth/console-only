@@ -6,6 +6,11 @@ import os
 from pathlib import Path
 import re
 import stat
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import runtime as rt
+sys.path.pop(0)
 
 NAMES = {"quantus-miner-windows-v4.2.1.exe", "quantus-miner-windows-x86_64.exe"}
 # Bind the comparison to v4.2.1 even if a future Station changes WINDOWS_MINER.
@@ -13,6 +18,7 @@ PIN = "a1fcb1490d4e4a2bc9731d8cd7552a4d8a3d972583a4f2fcf65b538125792979"
 SKIP = {"chains", "chain", "chaindata", "db", "db_full", "db_archive", "paritydb",
         "rocksdb", "keystore", "network", "logs", "node_modules", ".git"}
 LIMIT = 2048
+ROUTER_LIMIT = 256 << 10
 
 
 def local(value):
@@ -75,6 +81,36 @@ def reference():
     return PIN
 
 
+def worker_candidates(stream):
+    """Derive two direct siblings from an enrolled Quantus entry. Never run shell text."""
+    data = stream.read(ROUTER_LIMIT + 1)
+    if len(data) > ROUTER_LIMIT or b"\x00" in data:
+        raise ValueError
+    route = rt.bindings(data.decode("utf-8"))["quantus"]
+    baseline = json.loads(read(local(rt.STATE) / "bindings-v1.json", True))
+    if baseline["schema"] != "halveth.bindings.v1" or baseline["routes"]["quantus"] != route:
+        raise ValueError
+    name, = route["paths"]
+    if ("//" in name or "\\" in name or "\r" in name
+            or not name.endswith("/outputs/quantus-control/quantus.sh")):
+        raise ValueError
+    entry = local(rt.expand(name))
+    if len(entry.parents) < 4 or not stat.S_ISREG(check(entry).st_mode):
+        raise ValueError
+    folder = entry.parents[2] / "work"
+    if not stat.S_ISDIR(check(folder).st_mode):
+        raise ValueError
+    found = []
+    for candidate in sorted(NAMES):
+        path = folder / candidate
+        try:
+            path.lstat()
+        except FileNotFoundError:
+            continue
+        found.append(path)
+    return found
+
+
 def candidates(filename):
     if filename:
         p = local(filename)
@@ -107,8 +143,10 @@ def candidates(filename):
 
 def main(argv=None):
     cli = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    cli.add_argument("--router", action="store_true", help="Zusätzlich den gebundenen Quantus-Arbeitsordner prüfen")
     cli.add_argument("datei", nargs="?", help="Absoluter lokaler Pfad zur Windows-Minerdatei")
-    filename = cli.parse_args(argv).datei
+    args = cli.parse_args(argv)
+    filename = args.datei
     print("Nur Datei auf Datenträger · laufender Prozess ungeprüft · Windows x86_64 v4.2.1")
     try:
         expected = reference()
@@ -119,8 +157,20 @@ def main(argv=None):
         files, partial = candidates(filename)
     except (OSError, ValueError, KeyError):
         files, partial = [], True
+    workers = []
+    if partial:
+        print("OFFEN Dateipfad ungültig." if filename else "OFFEN Runtime-Suche unvollständig oder Pfad fehlt.")
+    if args.router and not filename:
+        try:
+            workers = worker_candidates(sys.stdin.buffer)
+            print("Quantus-Arbeitsordner · direkte Treffer", len(workers))
+            files.extend(p for p in workers if p not in files)
+        except (OSError, ValueError, KeyError, TypeError, RecursionError, RuntimeError):
+            print("OFFEN Quantus-Bindung oder Arbeitsordner nicht eindeutig prüfbar.")
+            partial = True
     if not files:
-        print("OFFEN Keine passende Datei. Absoluten Pfad zu quantus-miner-windows-v4.2.1.exe oder quantus-miner-windows-x86_64.exe angeben.")
+        if not partial:
+            print("OFFEN Keine passende Datei in den geprüften Pfaden.")
         return 2
     mismatch = False
     for i, path in enumerate(files, 1):
@@ -128,7 +178,8 @@ def main(argv=None):
             value = read(path)
             status = "OFFEN" if not expected else "OK" if value == expected else "ABWEICHUNG"
             mismatch |= status == "ABWEICHUNG"
-            print(status, i, path.name, "SHA-256", value)
+            source = "Dateipfad" if filename else "Quantus-Arbeitsordner" if path in workers else "Runtime"
+            print(status, i, source, path.name, "SHA-256", value)
         except (OSError, ValueError):
             print("OFFEN", i, path.name, "nicht stabil lesbar oder verknüpft")
             partial = True

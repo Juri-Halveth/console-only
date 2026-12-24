@@ -107,8 +107,24 @@ class ReadyTests(unittest.TestCase):
         self.opener.return_value.open.side_effect = TimeoutError("PRIVATE")
         self.assertNotIn("PRIVATE", self.check(2, True))
 
+    def test_receipt_uuid_is_not_a_timestamp(self):
+        older = self.home / "20200101T010000Z-album-ffffffff"
+        newer = self.home / "20200101T010000Z-album-00000000"
+        for root, when in ((older, 1600000000), (newer, 1600000002)):
+            rt.write(root / "manifest.json", {"schema":"halveth.album.delta.v1", "status":"VERIFIED"})
+            marker = root / "manifest.sha256"
+            marker.write_text("bad" if root == older else rt.sha((root / "manifest.json").read_bytes()))
+            os.utime(marker, (when, when))
+        self.assertEqual(rt.latest_album(), newer)
+        self.assertIn("VERIFIED", ready.history("album"))
+        os.utime(older / "manifest.sha256", (1600000002, 1600000002))
+        self.assertIsNone(rt.latest_album())
+        self.assertEqual(ready.history("album"), "offen")
+        (older / "manifest.sha256").unlink()
+        self.assertIsNone(rt.latest_album())
+
     def test_history_does_not_approve_or_block(self):
-        d = self.home / "20200101T010000Z-album-demo"
+        d = self.home / "20200101T010000Z-album-abcdef01"
         rt.write(d / "manifest.json", {"schema":"halveth.album.delta.v1", "status":"VERIFIED"})
         h = d / "manifest.sha256"
         h.write_text(rt.sha((d / "manifest.json").read_bytes()))

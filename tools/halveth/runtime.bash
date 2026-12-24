@@ -38,6 +38,60 @@ _halveth_audit_python() {
 _halveth_audit_check() {
     printf '%s\n' "$_halveth_audit_saved" | _halveth_audit_python "$_halveth_audit_dir/runtime.py" "$@"
 }
+# Re-evaluate only Bash's own function declaration. A literal CR in the
+# pretty-printed log filter can be lost when reparsed under Git Bash.
+_halveth_original() {
+    local hv_code=$_halveth_audit_saved
+    local hv_cr="log=\${log//'"$'\r'"'/};" hv_escaped="log=\${log//\$'\\r'/};"
+    if [[ $hv_code == *"$hv_cr"* ]]; then
+        hv_code=${hv_code/"$hv_cr"/"$hv_escaped"}
+    fi
+    builtin eval "$hv_code"
+}
+
+_halveth_mining_pause() {
+    local device line failed=0
+    _halveth_audit_check arbeitscheck || return $?
+    for device in pc pi; do
+        if ! halveth quantus miner aus "$device"; then
+            printf 'OFFEN %s · Miner-Stopp fehlgeschlagen.\n' "$device" >&2
+            failed=1
+            continue
+        fi
+        if ! line=$(halveth quantus geraet status "$device"); then
+            printf 'OFFEN %s · Geräteabfrage fehlgeschlagen.\n' "$device" >&2
+            failed=1
+            continue
+        fi
+        line=${line%$'\r'}
+        printf '%s\n' "$line" >&2
+        # A missing process, zero hashrate or an older receipt cannot replace
+        # the controller's explicit off state for the requested device.
+        if [[ $line =~ ^(pc|pi)[[:blank:]]+\|[[:blank:]]+Node[[:blank:]]+[^|]+[|][[:blank:]]+Miner[[:blank:]]+Aus[[:blank:]]*$ &&
+              ${BASH_REMATCH[1]} == "$device" && $line != *$'\n'* && $line != *$'\r'* ]]; then
+            continue
+        fi
+        printf 'OFFEN %s · „Miner Aus“ nicht eindeutig bestätigt.\n' "$device" >&2
+        failed=1
+    done
+    if (( failed )); then
+        echo 'Arbeitslast nicht gestartet. Beide Miner müssen Aus melden.' >&2
+        return 2
+    fi
+    echo 'PC und Pi melden Miner Aus. Kein automatischer Neustart.' >&2
+}
+_halveth_load_job() {
+    case ${1-} in
+        pruefen) [[ $# == 1 ]] ;;
+        studio) [[ $# == 2 && ( $2 == pruefen || $2 == --benchmark ) ]] ;;
+        vier-filme) [[ $# -ge 2 && ( $2 == rendern || $2 == render || $2 == pruefen ) ]] ;;
+        film) [[ ${2-} == lernkino && ${3-} == stein && ( ${4-} == rendern || ${4-} == pruefen ) ]] ;;
+        forschung) [[ ${2-} == pruefen ]] ;;
+        quantus) [[ ${2-} == rtx && ${3-} == analyse ]] ;;
+        *) return 1 ;;
+    esac
+}
+
 _halveth_ready() {
     local review= online= item primary=0 secondary=0 result
     for item in "$@"; do
@@ -51,7 +105,7 @@ _halveth_ready() {
         _halveth_audit_python "$_halveth_audit_dir/ready.py" ${online:+"$online"} || primary=$?
     if [[ -n $review ]]; then
         if _halveth_audit_check review-check; then
-            if result=$(builtin eval "$_halveth_audit_saved" && halveth ai review-status); then
+            if result=$(_halveth_original && halveth ai review-status); then
                 printf '%s\0%s\n' "$_halveth_audit_saved" "$result" |
                     _halveth_audit_python "$_halveth_audit_dir/review_readback.py" || secondary=$?
             else
@@ -70,7 +124,12 @@ _halveth_audit_quantus() {
     local client
     if [[ ${1-} == --miner-datei ]]; then
         shift
-        _halveth_audit_python "$_halveth_audit_dir/miner_file.py" "$@" </dev/null
+        if (( $# == 0 )); then
+            printf '%s\n' "$_halveth_audit_saved" |
+                _halveth_audit_python "$_halveth_audit_dir/miner_file.py" --router
+            return "${PIPESTATUS[1]}"
+        fi
+        _halveth_audit_python "$_halveth_audit_dir/miner_file.py" -- "$@" </dev/null
         return $?
     fi
     local -x HALVETH_GIT_SSH="${HALVETH_GIT_SSH-}"
@@ -80,19 +139,20 @@ _halveth_audit_quantus() {
     if [[ " $* " == *' --full '* && -z ${HALVETH_SKIP_RTX-} ]]; then
         # The existing local RTX query is read-only. Only a strictly selected
         # set of its fields reaches the separate observation section.
-        (builtin eval "$_halveth_audit_saved" && halveth quantus rtx status) 2>/dev/null |
+        (_halveth_original && halveth quantus rtx status) 2>/dev/null |
             _halveth_audit_python "$_halveth_audit_dir/check_station.py" "$@"
         return "${PIPESTATUS[1]}"
     fi
     _halveth_audit_python "$_halveth_audit_dir/check_station.py" "$@" </dev/null
 }
 _halveth_audit_intercepts() {
+    if [[ -f $_halveth_audit_dir/arbeit.aktiv ]] && _halveth_load_job "$@"; then return 0; fi
     case ${1-} in
-        status|pruefen|bereit|ai|--help|-h|help|'') return 0 ;;
+        status|pruefen|bereit|arbeit|ai|--help|-h|help|'') return 0 ;;
         labor) [[ ${2-} == aktualisieren ]] ;;
         quantus) [[ ${2-} == audit ]] ;;
         studio) [[ ${2-} == pruefen || ${2-} == --receipt-demo || ${2-} == --quelle || ${2-} == --benchmark ]] ;;
-        vier-filme) [[ ${2-} == sichern ]] ;;
+        vier-filme) [[ ${2-} == sichern || ${2-} == sichten ]] ;;
         *) return 1 ;;
     esac
 }
@@ -102,21 +162,45 @@ _halveth_audit_route() {
         printf '%s\n' 'HALVETH DIVERGED · Router nach dem Laden verändert.' >&2
         return 1
     fi
+    if [[ -f $_halveth_audit_dir/arbeit.aktiv ]] && _halveth_load_job "$@"; then
+        _halveth_mining_pause >&2 || return $?
+        case $1 in
+            pruefen|studio) ;;
+            *) ( _halveth_original && halveth "$@" ); return $? ;;
+        esac
+    fi
     case ${1-} in
+        arbeit)
+            if [[ $# == 2 && $2 == pause ]]; then
+                _halveth_mining_pause
+            elif [[ $# == 2 && $2 == status ]]; then
+                if [[ -f $_halveth_audit_dir/arbeit.aktiv ]]; then
+                    echo 'Miner-Pause für hinterlegte Lastbefehle aktiviert. Gerätezustand ungeprüft.'
+                else
+                    echo 'Miner-Pause nur mit halveth arbeit. Gerätezustand ungeprüft.'
+                fi
+            elif [[ $# -ge 3 && $2 == -- ]]; then
+                shift 2
+                _halveth_mining_pause >&2 || return $?
+                ( "$@" )
+            else
+                echo 'halveth arbeit pause | status | -- PROGRAMM [ARGUMENTE]' >&2
+                return 2
+            fi ;;
         status|pruefen)
             if [[ $# == 2 && $2 == --bindings ]]; then
                 _halveth_audit_check "$1"; return $?
             elif [[ $# == 2 && $1 == status && $2 == --historie ]]; then
                 _halveth_audit_check historie; return $?
             elif [[ $# == 2 && $1 == status && $2 == --ohne-erweiterung ]]; then
-                builtin eval "$_halveth_audit_saved" || return 2
+                _halveth_original || return 2
                 unset _halveth_audit_installed _halveth_audit_saved
                 return 0
             elif [[ $# == 1 ]]; then
                 _halveth_audit_check "$1" || first=$?
             fi
             # The existing self-check inspects its own exact declaration.
-            (builtin eval "$_halveth_audit_saved" && halveth "$@") || second=$?
+            (_halveth_original && halveth "$@") || second=$?
             if (( first == 1 )); then return 1; fi
             if (( second )); then return "$second"; fi
             return "$first" ;;
@@ -125,7 +209,7 @@ _halveth_audit_route() {
             [[ $# == 2 && $2 == aktualisieren ]] || return 2
             _halveth_audit_python "$_halveth_audit_dir/lab_update.py" --latest </dev/null ;;
         quantus) _halveth_audit_quantus "${@:3}" ;;
-        vier-filme) [[ $# == 2 ]] || return 2; _halveth_audit_check sichern ;;
+        vier-filme) [[ $# == 2 ]] || return 2; _halveth_audit_check "$2" ;;
         studio)
             [[ $# == 2 ]] || return 2
             if [[ $2 == --receipt-demo ]]; then _halveth_audit_check szene; return $?; fi
@@ -134,29 +218,54 @@ _halveth_audit_route() {
             fi
             _halveth_audit_check studio || first=$?
             if [[ $2 == pruefen ]]; then
-                (builtin eval "$_halveth_audit_saved" && halveth "$@") || return $?
+                (_halveth_original && halveth "$@") || return $?
             fi
             return "$first" ;;
         ai)
             _halveth_audit_check ai -- "${2-}" || first=$?
             if (( first == 1 )) && [[ ${2-} != review-status ]]; then return 1; fi
-            (builtin eval "$_halveth_audit_saved" && halveth "$@") ;;
+            (_halveth_original && halveth "$@") ;;
         *)
-            (builtin eval "$_halveth_audit_saved" && halveth "$@") || return $?
+            (_halveth_original && halveth "$@") || return $?
             printf '%s\n' '  bereit [--online] [--review]' '  labor aktualisieren (nur Fast-Forward, schreibt lokales main)' \
                 '  status --bindings | status --historie | pruefen --bindings' \
                 '  quantus audit --web|--full [--interactive] [--json] | quantus audit --miner-datei [DATEI]' \
-                '  vier-filme sichern | studio --quelle | studio --receipt-demo | studio --benchmark' ;;
+                '  arbeit pause | status | -- PROGRAMM [ARGUMENTE]' '  vier-filme sichern | vier-filme sichten | studio --quelle | studio --receipt-demo | studio --benchmark' ;;
     esac
 }
-# Keep the original routes and their pin literals visible to declare -f.
-# Bash quotes the function body itself. Input to the prefix is constant.
-if [[ -z ${_halveth_audit_installed-} ]]; then
-builtin eval 'halveth () {
+# Reconstruct a missing CR only when this one change recovers the complete
+# enrolled routing table. The verifier returns a status, never shell text.
+_halveth_apply_wrapper() {
+    local hv_code=$_halveth_audit_saved hv_new=
+    local hv_empty="log=\${log//''/};" hv_cr="log=\${log//'"$'\r'"'/};"
+    local hv_escaped="log=\${log//\$'\\r'/};"
+    if [[ $hv_code == *"$hv_empty"* ]] && _halveth_audit_check v-recover; then
+        hv_code=${hv_code/"$hv_empty"/"$hv_cr"}
+        hv_new=1
+    fi
+    if [[ -n $hv_new || $hv_code == *"$hv_cr"* ]]; then
+        # Check both the saved and installed text after Bash's own reparse.
+        local hv_canonical=$hv_code hv_probe
+        hv_code=${hv_code/"$hv_cr"/"$hv_escaped"}
+        hv_probe=$(builtin eval "$hv_code" && declare -f halveth) || return 2
+        if [[ $hv_probe != "$hv_canonical" ]]; then
+            echo 'V · Deklaration nicht verlustfrei lesbar. Keine Umbindung.' >&2
+            return 2
+        fi
+    elif [[ -n ${_halveth_audit_installed-} ]]; then
+        return 0
+    fi
+    builtin eval 'halveth () {
     if _halveth_audit_intercepts "$@"; then
         _halveth_audit_route "$@"
         return $?
     fi
-'"${_halveth_audit_saved#*\{}" || return 2
-_halveth_audit_installed=$(declare -f halveth) || return 2
-fi
+'"${hv_code#*\{}" || return 2
+    _halveth_audit_installed=$(declare -f halveth) || return 2
+    if [[ -n $hv_new ]]; then
+        _halveth_audit_saved=$hv_canonical
+        printf '%s\n' 'V · CR-Filter aus der Erstbeobachtung wiederhergestellt. Basis unverändert.' >&2
+    fi
+}
+_halveth_apply_wrapper || return 2
+unset -f _halveth_apply_wrapper

@@ -1,4 +1,4 @@
-"""Offline, single-frame instancing probe. Run with python -I -B scene_benchmark.py.
+"""Offline, paired instancing probe. Run with python -I -B scene_benchmark.py.
 
 Uses an optional ModernGL standalone context, or Linux desktop OpenGL with
 surfaceless EGL 1.5. No window, files, downloads, model or device selection.
@@ -20,6 +20,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import scene
 
 SIZE = 160
+WARMUP_PAIRS = 4
+SAMPLE_PAIRS = 100
 VERT = """#version 330 core
 layout(location=0) in vec3 position;
 layout(location=1) in vec3 offset_mm;
@@ -198,7 +200,8 @@ def native():
         yield info, prepare, lambda: call("Clear", U)(0x4000), read
 
 
-def frame(world, grouped, prepare, clear, read):
+def _prepare_path(world, grouped, prepare, clear, read):
+    """Allocate once per path. Timed samples include the synchronizing readback."""
     buffers = triangles = calls = 0
     draws = []
     for vertices, indices, offsets, count in batches(world, grouped):
@@ -208,19 +211,60 @@ def frame(world, grouped, prepare, clear, read):
         buffers += size
         triangles += count * len(indices)//12
         draws.append(draw)
-    start = time.perf_counter_ns()
-    clear()
-    for draw in draws:
-        draw()
         calls += 1
-    pixels = read()
-    elapsed = time.perf_counter_ns() - start
-    # Fixed 4x4 grid. A blank image or missing cell must not pass by equality.
-    if len(pixels) != SIZE*SIZE*4 or pixels[0] or any(
-            pixels[4*(y*SIZE+x)] != 255 for y in range(20, SIZE, 40) for x in range(20, SIZE, 40)):
-        raise RuntimeError("Unexpected framebuffer coverage")
-    return dict(image_digest=hashlib.sha256(pixels).hexdigest(), draw_calls=calls,
-                buffer_bytes=buffers, triangles=triangles, host_clear_to_readback_ns=elapsed)
+
+    def sample():
+        start = time.perf_counter_ns()
+        clear()
+        for draw in draws:
+            draw()
+        pixels = read()
+        elapsed = time.perf_counter_ns() - start
+        # Fixed 4x4 grid. A blank image or missing cell must not pass by equality.
+        if len(pixels) != SIZE*SIZE*4 or pixels[0] or any(
+                pixels[4*(y*SIZE+x)] != 255 for y in range(20, SIZE, 40) for x in range(20, SIZE, 40)):
+            raise RuntimeError("Unexpected framebuffer coverage")
+        return dict(image_digest=hashlib.sha256(pixels).hexdigest(), draw_calls=calls,
+                    buffer_bytes=buffers, triangles=triangles, host_clear_to_readback_ns=elapsed)
+    return sample
+
+
+def frame(world, grouped, prepare, clear, read):
+    return _prepare_path(world, grouped, prepare, clear, read)()
+
+
+def _measure(paths):
+    """Alternate AB/BA to balance first-position effects, keep raw observations."""
+    for i in range(WARMUP_PAIRS):
+        for sample in paths[::-1] if i % 2 else paths:
+            sample()
+    rows = [[], []]
+    for i in range(SAMPLE_PAIRS):
+        for index in ((1, 0) if i % 2 else (0, 1)):
+            rows[index].append(paths[index]())
+    return tuple(_summarize(path) for path in rows)
+
+
+def _summarize(rows):
+    timings = [r["host_clear_to_readback_ns"] for r in rows]
+    if not all(type(t) is int and t > 0 for t in timings):
+        raise RuntimeError("Invalid host timing")
+    ordered = sorted(timings)
+    result = dict(rows[0])
+    # Keep the original single observation available. Percentiles use nearest rank.
+    result["host_samples_ns"] = timings
+    result["stable_image"] = all(r["image_digest"] == result["image_digest"] for r in rows)
+    for p in (50, 95, 99):
+        rank = (len(rows)*p + 99)//100
+        result[f"frame_ms_p{p}"] = ordered[rank-1] / 1_000_000
+    return result
+
+
+def _renderer_kind(renderer):
+    # An unrecognized name is not evidence that a discrete GPU ran the probe.
+    software = ("llvmpipe", "softpipe", "swrast", "swiftshader", "software rasterizer",
+                "microsoft basic render driver", "gdi generic")
+    return "software" if any(name in renderer.lower() for name in software) else "unverified"
 
 
 def run():
@@ -232,15 +276,23 @@ def run():
         except Unavailable:
             ctx = stack.enter_context(native())
         device, *ops = ctx
-        a, b = [frame(world, grouping, *ops) for grouping in (False, True)]
-    match = (a["image_digest"] == b["image_digest"] and
+        device["renderer_kind"] = _renderer_kind(device["renderer"])
+        a, b = _measure([_prepare_path(world, grouping, *ops) for grouping in (False, True)])
+    match = (a["stable_image"] and b["stable_image"] and a["image_digest"] == b["image_digest"] and
              a["triangles"] == b["triangles"] and a["draw_calls"] == summary["instances"]
              and b["draw_calls"] == summary["mesh_material_groups"])
     return dict(status="MATCH" if match else "MISMATCH", source="synthetic", device=device,
+                generator=world["generator"], asset_digest=summary["asset_digest"],
+                geometry_json_bytes=summary["shared_geometry_bytes"],
                 world_digest=summary["world_digest"], resolution=[SIZE, SIZE], format="RGBA8",
                 reference=a, instanced=b, gpu_timer="NOT_MEASURED", gpu_ms=None,
                 vram_peak_bytes=None, buffer_scope="vertex + index + translation buffers per path",
-                timing_scope="single host observation including readback, no speedup estimate")
+                warmup_pairs=WARMUP_PAIRS, sample_pairs=SAMPLE_PAIRS, order="alternating AB/BA",
+                timing_scope="host clear through synchronous readback, nearest-rank percentiles",
+                comparison=dict(draw_calls_saved=a["draw_calls"]-b["draw_calls"],
+                                buffer_bytes_saved=a["buffer_bytes"]-b["buffer_bytes"],
+                                host_p50_delta_ms=b["frame_ms_p50"]-a["frame_ms_p50"])
+                if match else None)
 
 
 def main():
