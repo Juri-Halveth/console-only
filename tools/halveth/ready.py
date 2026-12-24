@@ -26,7 +26,7 @@ class Fixed(urllib.request.HTTPRedirectHandler):
 def online():
     try:
         req = urllib.request.Request(URL, headers={"User-Agent": "HALVETH-ready", "Cache-Control": "no-cache"})
-        with urllib.request.build_opener(Fixed(), urllib.request.ProxyHandler({})).open(req, timeout=8) as r:
+        with urllib.request.build_opener(Fixed()).open(req, timeout=8) as r:
             if r.status != 200 or r.geturl() != URL:
                 return None
             obj = json.loads(r.read(65536))

@@ -131,6 +131,18 @@ class NativeHistory(unittest.TestCase):
         (self.repo / '.git' / 'shallow').write_bytes((self.base + '\n').encode())
         self.assertEqual(rt.history(self.repo)['reason'], 'SHALLOW_HISTORY')
 
+    def test_definite_archive_mismatch_outweighs_shallow_history(self):
+        (self.repo / '.git' / 'shallow').write_bytes((self.base + '\n').encode())
+        with zipfile.ZipFile(self.archive, 'w') as archive:
+            for name in hc.FILES:
+                archive.writestr(hc.BASE+name, self.data[name]+b'\n')
+        with patch.dict(os.environ, HALVETH_HISTORY_ARCHIVE=str(self.archive)):
+            result = subprocess.run([sys.executable, '-IB', '-X', 'utf8', rt.__file__, 'historie'],
+                                    capture_output=True, encoding='utf8')
+        self.assertIn('SHALLOW_HISTORY', result.stdout)
+        self.assertIn('Nachhall-ZIP MISMATCH', result.stdout)
+        self.assertEqual(result.returncode, 1, result)
+
     def test_crlf_is_not_byte_equality(self):
         with zipfile.ZipFile(self.archive, 'w') as archive:
             for name in hc.FILES:

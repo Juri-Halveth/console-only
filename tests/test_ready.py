@@ -53,6 +53,11 @@ class ReadyTests(unittest.TestCase):
     def test_offline(self):
         self.assertIn("halveth quantus audit --web", self.check(0))
 
+    def test_explicit_path_has_no_home_dependency(self):
+        with patch.object(Path, 'home', side_effect=RuntimeError('No user directory')):
+            self.assertEqual(rt.expand(self.script.as_posix()), self.script)
+            self.check(0)
+
     def test_route_changed_beats_unavailable(self):
         self.script.write_text("changed")
         (self.home / "station/audit.py").unlink()

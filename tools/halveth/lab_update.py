@@ -1,6 +1,7 @@
 """Explicit, pinned fast-forward of one public research checkout only."""
 import os
 from pathlib import Path
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -34,10 +35,17 @@ def git(root, hooks, *args):
     env.update(GIT_OPTIONAL_LOCKS='0', GIT_NO_LAZY_FETCH='1', GIT_TERMINAL_PROMPT='0',
                GIT_ALLOW_PROTOCOL='https' if online else '', GIT_NO_REPLACE_OBJECTS='1',
                GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1', GCM_INTERACTIVE='never')
+    tls = []
+    if online:
+        # Isolated Git still needs the platform's trusted certificate store.
+        if os.name == 'nt':
+            tls = ['-c', 'http.sslBackend=schannel']
+        elif ssl.get_default_verify_paths().cafile:
+            tls = ['-c', 'http.sslCAInfo='+ssl.get_default_verify_paths().cafile]
     cmd = ['git', '--no-pager', '-C', str(root), '-c', 'core.hooksPath='+str(hooks),
            '-c', 'core.fsmonitor=false', '-c', 'submodule.recurse=false', '-c', 'credential.helper=',
            '-c', 'http.followRedirects=false', '-c', 'http.sslVerify=true', '-c', 'http.extraHeader=',
-           '-c', 'gc.auto=0', *args]
+           '-c', 'gc.auto=0', *tls, *args]
     p = subprocess.run(cmd, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=120)
     if p.returncode:
         raise Open('GIT_' + args[0].upper().replace('-', '_') + '_FAILED')

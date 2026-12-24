@@ -12,7 +12,7 @@ import sys
 import uuid
 
 HERE = Path(__file__).resolve().parent
-STATE = Path(os.environ.get("HALVETH_LOCAL_STATE", Path.home()/".halveth-local-runs"))
+STATE = Path(os.environ.get("HALVETH_LOCAL_STATE") or Path.home()/".halveth-local-runs")
 DEC = re.compile(r'^        ((?:[\w-]+)(?: *\| *[\w-]+)*)\) *$', re.M)
 # Recognise only the observed, literal dispatch forms. No shell substitution.
 LITERAL = r"""(?:"([^"\n]+)"|'([^'\n]+)'|([^\s;]+))"""
@@ -283,7 +283,9 @@ def known_path(name):
 
 
 def expand(name):
-    return Path(name.replace('$HOME/',Path.home().as_posix()+'/'))
+    if name.startswith('$HOME/'):
+        return Path.home()/name[6:]
+    return _local_path(name)
 
 
 def expected(raw):
@@ -568,7 +570,10 @@ def main():
                 check = dict(status='INCOMPLETE', reason='ARCHIVE_CHECK_FAILED')
             result['archive'] = check
             result['archive_tip'] = tip
-            outcome = max(outcome, {'MATCH':0, 'MISMATCH':1, 'INCOMPLETE':2}[check['status']])
+            if check['status']=='MISMATCH':
+                outcome=1
+            elif check['status']=='INCOMPLETE':
+                outcome=2
             print('Nachhall-ZIP',check['status'],check.get('reason',''),'| Funktionsgleichheit ungeprüft')
         output=receipt('history')/'comparison.json'
         write(output,result)
