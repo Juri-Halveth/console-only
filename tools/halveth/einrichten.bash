@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Run with source in an existing HALVETH shell. No browser, file picker,
-# changes to existing repositories, Git prompts or automatic service starts.
+# Git prompts or automatic service starts. A reviewed local fast-forward
+# of the research lab requires the separate --labor-ff flag.
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
     echo 'Mit source in der HALVETH-Bash laden.' >&2
     exit 2
@@ -8,33 +9,38 @@ fi
 _hvb_sources() {
     "$hv_python" -I -B -X utf8 - "$1" "$HOME" "$hv_bash" "$hv_station" <<'PY'
 from pathlib import Path
-import concurrent.futures, hashlib, os, re, shutil, stat, subprocess, sys, tempfile, urllib.request, shlex
+import concurrent.futures, hashlib, json, os, re, shutil, stat, subprocess, sys, tempfile, urllib.request, shlex
 
 action, home, bash, station = sys.argv[1:]
 home = Path(home).resolve(strict=True)
 base = home / ".local/share/halveth"
-rel = ".local/share/halveth/betrieb-20261224"
+prior = ".local/share/halveth/betrieb-20261224"
+rel = prior+"-r2"
 dest = home / rel
 os.umask(0o077)
-console = ("console-only", "33e353a7b52746f308d5d67801f779f685025c5f")
+console = ("console-only", "ad4c9d2eac9626533959a661039a40449c698fd9")
 lab = ("halveth-forschungslabor", "a6c07b7c6713b321a53d1f6a688228ebc5f4c334")
 public = {
     console: {"tools/halveth/"+n:n for n in (
         "album.py", "bridge.py", "check_station.py", "history_check.py", "runtime.bash",
-        "runtime.py", "scene.py", "scene_benchmark.py", "BETRIEB.md")},
+        "runtime.py", "scene.py", "ready.py", "review_readback.py", "lab_update.py",
+        "scene_benchmark.py", "BETRIEB.md")},
     lab: {"branches/fegefeuer-provenance-transducer/"+n:"fegefeuer/"+n for n in (
         "evidence.py","occurrences.py","fegefeuer_core.py")},
 }
-pins = {'BETRIEB.md': '18757d21ef99220cf496cf8e792aa7aea9df665b67b6fb03cfba5feeec884cd3',
+pins = {'BETRIEB.md': 'd1ac9ca193e8ecdc98d1a34b93085f1da11ca0a9b4475ea7980478d930a1a0c6',
  'album.py': '39462f0d9f22990cad3fe3fba64c4d5357a675f86bf1a612716a295367f1f433',
  'bridge.py': '3fef5d1114c19d1f46f0314911b237558ca1965853982c429ff639b1eb885493',
  'check_station.py': 'e9950ae8cf28202b5dd7964f2a6285b35ca5672576c6a01605f2ee648cc76550',
  'fegefeuer/evidence.py': 'bfb07869a8316269135086bbf084626615212ac84921257d089af0a4ade5b1ae',
  'fegefeuer/fegefeuer_core.py': 'bacd152c7e98b70901a241d3ef712d897ee4a3c84e2dcfbc2369aaf5b03b07eb',
  'fegefeuer/occurrences.py': 'a64b6e1b742e07d81506f27c4f5ddfb489e6e5d703158246ff8fb9a0e30170cd',
- 'history_check.py': '76552853a212565eee0b086c20acb86fbf99969c781bcc3c9dd8c009e97ed463',
- 'runtime.bash': 'e8e06713cbd31cf472aec62e9e80867dbed9952e9d7512c7cbbccbbd5b7d4a34',
- 'runtime.py': 'c0cc04598cacb24c527aa8d2ee1f6b006e714ef09533d3cf847276586fc33cb4',
+ 'history_check.py': 'b5114c33224619bb4b0a9914ba64918f459100f99d8ab05f1267065b79c5df78',
+ 'lab_update.py': 'fb0c3744e468d78d916a962916539b0442fb72e4e06af5a70f6aa94154d031b1',
+ 'ready.py': '114bbd9f1a4bdde229a2c9e24756d6713cc2eda330a39844dc1663217f7f3ffb',
+ 'review_readback.py': '461dd66bd18b595e80240dc1be005fe257f27b1b23dbdeec29ad5daaba90c01f',
+ 'runtime.bash': '4596f787e225fbebfbd7ff566a31dcd1df5a66ba1dd52f8da6fec8531eedb63a',
+ 'runtime.py': 'cd4d76f1f6e3ab72a4b3479428d6a81a0b7d8be608f64e844663b466d8879c61',
  'scene.py': 'e94dafcc12b8690581c1f18aea7c20876d4c287dada893a17c1931cb88fe6873',
  'scene_benchmark.py': '500d192e8f5b80964fe44562dd0a791e4240f7feb3c88668c0a2194e04edc7d8'}
 private = ["station/"+name for name in (
@@ -121,15 +127,69 @@ def settings():
     archives=list((home/"Downloads").glob("HALVETH-Nachhall-*.zip"))
     if len(archives)==1 and archives[0].is_file():
         config.setdefault("HALVETH_HISTORY_ARCHIVE",archives[0].as_posix())
-    return "".join(f'if [[ -z ${{{key}-}} ]]; then export {key}={shlex.quote(value)}; fi\n'
+    return "".join(f'if [[ -z ${{{key}-}} ]]; then {key}={shlex.quote(value)}; fi; export {key}\n'
                    for key,value in sorted(config.items())).encode()
+
+def receipt(files, revision):
+    return json.dumps({"revision":revision, "files":{k:digest(v) for k,v in files.items()}},
+                      sort_keys=True, indent=2).encode()
+
+def verify(root, name, keys, revision=None):
+    data = json.loads(validate(root/name).read_bytes())
+    require(set(data["files"])==set(keys),"Unvollständige Installation")
+    if revision:
+        require(data["revision"]==revision,"Andere Revision bereits installiert")
+    for path, value in data["files"].items():
+        require(digest(validate(root/path).read_bytes())==value,"Lokale Änderung "+path)
+    return data["files"]
+
+def fill(new, files):
+    for name,data in files.items():
+        if name.endswith(".py"):
+            compile(data,name,"exec")
+        store(new/name,data)
+
+def station_files():
+    require(re.fullmatch(r"[a-zA-Z0-9_-]+/[a-zA-Z0-9_.-]+@[0-9a-f]{40}",station),
+            "Station als GitHub-Eigentümer/Projekt@Revision angeben")
+    try:
+        print("Station · Git-Zugriff ohne Anmeldedialog.",flush=True)
+        items=git_source(*station.split("@"),{k:k for k in private})
+        require(set(items)==set(private),"Station unvollständig")
+        items["station/release.json"]=receipt(items,station)
+        return items
+    except (OSError,ValueError,subprocess.SubprocessError):
+        print("Station nicht erreichbar. Vorhandene Programme bleiben erhalten.",file=sys.stderr)
+        return {}
+
+def complete_station(items):
+    # Publish the entry directory last. Accept pre-existing support files
+    # only if identical, e.g. after interruption between the two renames.
+    with tempfile.TemporaryDirectory(dir=base) as tmp:
+        new=Path(tmp)/"bundle"
+        fill(new,items)
+        for folder in ("studio","dist","station"):
+            target=validate(dest/folder)
+            if target.exists():
+                require(folder!="station","Stationsordner belegt")
+                current={p.relative_to(dest).as_posix() for p in target.rglob("*") if validate(p).is_file()}
+                require(current=={p for p in items if p.startswith(folder+"/")} and
+                        all((dest/p).read_bytes()==items[p] for p in current),"Abweichende lokale Dateien")
+            else:
+                (new/folder).rename(target)
 
 def stage():
     base.mkdir(parents=True,exist_ok=True)
     validate(base)
     if validate(dest).exists():
-        for name,value in pins.items():
-            require(digest(validate(dest/name).read_bytes())==value,"Lokale Änderung "+name)
+        current=verify(dest,"release.json",[*pins,"local.bash"],console[1])
+        require(all(current[k]==v for k,v in pins.items()),"Lokale Module weichen ab")
+        if validate(dest/"station").exists():
+            verify(dest,"station/release.json",private,station)
+        elif station:
+            items=station_files()
+            if items:
+                complete_station(items)
         print("Vorhandene HALVETH-Module geprüft.")
         return
     print("HALVETH · Konsole und Forschungslabor werden geprüft.",flush=True)
@@ -142,21 +202,18 @@ def stage():
         for (repo,commit),paths in public.items():
             files.update(git_source("Juri-Halveth/"+repo,commit,paths))
     require({k:digest(v) for k,v in files.items()}==pins,"Quellen stimmen nicht überein")
-    if station:
-        require(re.fullmatch(r"[a-zA-Z0-9_-]+/[a-zA-Z0-9_.-]+@[0-9a-f]{40}",station),
-                "Station als GitHub-Eigentümer/Projekt@Revision angeben")
-        try:
-            print("Station · Git-Zugriff ohne Anmeldedialog.",flush=True)
-            files.update(git_source(*station.split("@"),{k:k for k in private}))
-        except (OSError,ValueError,subprocess.SubprocessError):
-            print("Station nicht erreichbar. Die lokalen Prüfungen bleiben verfügbar.",file=sys.stderr)
     files["local.bash"]=settings()
+    files["release.json"]=receipt(files,console[1])
+    if station:
+        extra=station_files()
+        require(extra or not (home/prior/"station/audit.py").exists(),
+                "Station fehlt. Vorige Installation bleibt aktiv.")
+        files.update(extra)
+    elif (home/prior/"station/audit.py").exists() and not os.getenv("HALVETH_STATION_PATH"):
+        raise ValueError("Für dieses Upgrade auch --station angeben. Vorige Installation bleibt aktiv.")
     with tempfile.TemporaryDirectory(dir=base) as tmp:
         new=Path(tmp)/"bundle"
-        for name,data in files.items():
-            if name.endswith(".py"):
-                compile(data,name,"exec")
-            store(new/name,data)
+        fill(new,files)
         subprocess.run([bash,"--noprofile","--norc","-n",(new/"runtime.bash").as_posix()],check=True)
         new.rename(dest)
 
@@ -169,13 +226,20 @@ def startup(remove):
            '    source "$HOME/'+rel+'/local.bash" &&\n'
            '    source "$HOME/'+rel+'/runtime.bash" || echo "HALVETH-Erweiterung nicht geladen" >&2\n'
            'fi\n# HALVETH Betrieb 20261224 END\n').encode()
-    count=before.count(block)
+    old=block.replace(rel.encode(),prior.encode())
+    count=before.count(block)+before.count(old)
     require(b"\x00" not in before and count<=1 and before.count(b"# HALVETH Betrieb 20261224 BEGIN")==count
             and before.count(b"# HALVETH Betrieb 20261224 END")==count and b"# HALVETH-Betrieb BEGIN" not in before,
             "Startdatei enthält einen anderen oder veränderten Block")
-    if bool(count)!=remove:
+    if remove:
+        if not count:
+            return
+        require(block in before,"Startdatei gehört zur Vorgängerversion")
+        after=before.replace(block,b"",1)
+    elif block in before:
         return
-    after=before.replace(block,b"",1) if remove else before+block
+    else:
+        after=before.replace(old,block,1) if old in before else before+block
     backup=validate(base/"start-backups"/("bashrc-"+digest(before)+".bak"))
     if not backup.exists():
         store(backup,before)
@@ -197,16 +261,26 @@ try:
         startup(action=="remove")
     else:
         raise ValueError("Aktion unbekannt")
-except (OSError,ValueError,SyntaxError,subprocess.SubprocessError) as e:
+except (OSError,ValueError,KeyError,TypeError,SyntaxError,subprocess.SubprocessError) as e:
     sys.exit("HALVETH · "+str(e))
 PY
 }
+_hvb_rc() {
+    # Preserve a demonstrated difference if another independent check is open.
+    if [[ $1 == 1 ]]; then rc=1; elif (( rc==0 )); then rc=2; fi
+}
 _hvb_start() {
     local hv_station= hv_python= hv_bash="$BASH" hv_item hv_save= hv_full= hv_interactive= hv_remove= rc=0
-    local hv_dir="$HOME/.local/share/halveth/betrieb-20261224"
+    local hv_prior="$HOME/.local/share/halveth/betrieb-20261224"
+    local hv_dir="$hv_prior-r2" hv_previous= hv_ready= hv_lab=
+    local -a hv_opts=()
     for hv_item in "$@"; do
         case "$hv_item" in
             --station=*) hv_station=${hv_item#*=} ;;
+            --bereit) hv_ready=1 ;;
+            --review) hv_ready=1; hv_opts+=(--review) ;;
+            --online) hv_ready=1; hv_opts+=(--online) ;;
+            --labor-ff) hv_lab=1 ;;
             --sichern) hv_save=1 ;;
             --full) hv_full=1 ;;
             --interactive) hv_interactive=1 ;;
@@ -227,32 +301,50 @@ _hvb_start() {
     fi
     if [[ -n $hv_remove ]]; then
         _hvb_sources remove || return 2
-        if [[ ${_halveth_audit_dir-} == "$hv_dir" && -n ${_halveth_audit_installed-} ]]; then
+        if [[ ${_halveth_audit_dir-} -ef "$hv_dir" && -n ${_halveth_audit_installed-} ]]; then
             halveth status --ohne-erweiterung || return 2
         fi
         return 0
     fi
     declare -F halveth >/dev/null || { echo 'Vorhandene HALVETH-Bash erforderlich.' >&2; return 2; }
-    if [[ -n ${_halveth_audit_installed-} && ${_halveth_audit_dir-} != "$hv_dir" ]]; then
-        echo 'Andere Erweiterung aktiv. Keine Änderung.' >&2
-        return 2
+    if [[ -n ${_halveth_audit_installed-} ]]; then
+        if [[ $(declare -f halveth) != "$_halveth_audit_installed" ]]; then
+            echo 'Router geändert. Keine Änderung.' >&2
+            return 2
+        fi
+        if [[ ${_halveth_audit_dir-} -ef "$hv_prior" ]]; then
+            hv_previous=$_halveth_audit_dir
+        elif [[ ! ${_halveth_audit_dir-} -ef "$hv_dir" ]]; then
+            echo 'Andere Erweiterung aktiv. Keine Änderung.' >&2
+            return 2
+        fi
     fi
     _hvb_sources stage || return 2
+    if [[ -n $hv_previous ]]; then halveth status --ohne-erweiterung || return 2; fi
     local was_active=${_halveth_audit_installed-}
-    source "$hv_dir/local.bash" && source "$hv_dir/runtime.bash" || return 2
-    if ! _halveth_audit_check init || ! _hvb_sources install; then
-        if [[ -z $was_active ]]; then halveth status --ohne-erweiterung; fi
+    if ! source "$hv_dir/local.bash" || ! source "$hv_dir/runtime.bash" ||
+       ! _halveth_audit_check init || ! _hvb_sources install; then
+        if [[ -z $was_active && -n ${_halveth_audit_installed-} ]]; then halveth status --ohne-erweiterung; fi
+        if [[ -n $hv_previous ]]; then source "$hv_previous/runtime.bash"; fi
         return 2
     fi
     echo 'HALVETH aktiv. Keine laufenden Programme gewechselt.'
-    if [[ -n $hv_save ]]; then halveth vier-filme sichern || rc=$?; fi
-    halveth status --bindings || rc=$?
-    if [[ -n ${HALVETH_REVIEW_BRANCH-} ]]; then halveth status --historie || rc=$?; fi
+    if [[ -n $hv_save ]]; then halveth vier-filme sichern || _hvb_rc $?; fi
+    if [[ -n $hv_lab ]]; then
+        _halveth_audit_python "$hv_dir/lab_update.py" </dev/null || _hvb_rc $?
+    fi
+    if [[ -n $hv_ready ]]; then
+        _halveth_audit_check status kurz || _hvb_rc $?
+        halveth bereit "${hv_opts[@]}" || _hvb_rc $?
+    else
+        halveth status --bindings || _hvb_rc $?
+    fi
+    if [[ -n ${HALVETH_REVIEW_BRANCH-} ]]; then halveth status --historie || _hvb_rc $?; fi
     if [[ -n $hv_full ]]; then
-        if [[ -f $hv_dir/station/audit.py ]]; then
+        if [[ -f "${HALVETH_STATION_PATH:-$hv_dir/station}/audit.py" ]]; then
             local -a scope=(--full)
             if [[ -n $hv_interactive ]]; then scope+=(--interactive); fi
-            halveth quantus audit "${scope[@]}" || rc=$?
+            halveth quantus audit "${scope[@]}" || _hvb_rc $?
         else
             echo 'Quantus-Audit offen. Bestehende lokale Statusbefehle folgen.'
             halveth quantus station check || :
@@ -260,7 +352,9 @@ _hvb_start() {
             (( rc )) || rc=2
         fi
     fi
+    if (( rc==2 )); then echo 'Gesamtlauf · offene Punkte siehe Teilprüfungen.'; fi
+    if (( rc==1 )); then echo 'Gesamtlauf · Abweichung festgestellt.'; fi
     return "$rc"
 }
-_hvb_done() { unset -f _hvb_done _hvb_start _hvb_sources; return "$1"; }
+_hvb_done() { unset -f _hvb_rc _hvb_done _hvb_start _hvb_sources; return "$1"; }
 if _hvb_start "$@"; then _hvb_done 0; else _hvb_done "$?"; fi

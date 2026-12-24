@@ -31,7 +31,8 @@ class SetupContract(unittest.TestCase):
             target = Path(d)/"local user's state"
             with patch.dict(os.environ, {"HALVETH_LOCAL_STATE":str(target)}, clear=True):
                 result = self.helpers(Path(d))["settings"]().decode()
-            self.assertIn("export HALVETH_LOCAL_STATE="+shlex.quote(str(target)),result)
+            self.assertIn("HALVETH_LOCAL_STATE="+shlex.quote(str(target)),result)
+            self.assertIn("export HALVETH_LOCAL_STATE",result)
 
     def test_fallback_reads_exact_revision(self):
         commit = "b"*40
@@ -68,3 +69,70 @@ class SetupContract(unittest.TestCase):
         p=subprocess.run(["bash",str(ENTRY)],capture_output=True,timeout=10)
         self.assertEqual(p.returncode,2)
         self.assertIn(b"source",p.stderr)
+
+    @unittest.skipUnless(shutil.which("bash") and os.name!="nt","POSIX path equivalence")
+    def test_existing_shell_symlink_and_station(self):
+        # Use the actual shell wrapper. Fake only the staged application and data.
+        script = ENTRY.read_text("utf-8").split("if _hvb_start \"$@\";",1)[0]
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            home=root/"user"
+            folder=home/".local/share/halveth/betrieb-20261224-r2"
+            folder.mkdir(parents=True)
+            link=root/"alias home"
+            link.symlink_to(home, target_is_directory=True)
+            for name in ("local.bash","runtime.bash"):
+                (folder/name).touch()
+            station=root/"separate station"
+            station.mkdir()
+            (station/"audit.py").touch()
+            env=dict(os.environ, HOME=str(link), HALVETH_STATION_PATH=str(station),
+                     REAL_DIR=str(folder), HALVETH_REVIEW_BRANCH="")
+            p=subprocess.run(["bash","--noprofile","--norc","-s"],cwd=root,env=env,
+                input=script+r'''
+_hvb_sources() { return 0; }
+_halveth_audit_check() { return 0; }
+halveth() {
+  case "$*" in
+    "status --bindings") return 1 ;;
+    "quantus audit --full") echo full; return 2 ;;
+    "status --ohne-erweiterung") echo restored ;;
+    *) return 99 ;;
+  esac
+}
+_halveth_audit_dir=$REAL_DIR
+_halveth_audit_installed=$(declare -f halveth)
+_hvb_start --full
+[[ $? == 1 ]] || exit 4
+_hvb_start --remove || exit 5
+''',capture_output=True,timeout=20, text=True)
+            self.assertEqual(p.returncode,0,p.stdout+p.stderr)
+            self.assertIn("full\n", p.stdout)
+            self.assertIn("restored\n",p.stdout)
+
+    def test_late_private_checkout_after_incomplete_setup(self):
+        # No network access and no production code from an external source.
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            setup=ENTRY.read_text("utf-8").split("<<'PY'\n",1)[1].split("\nPY\n",1)[0]
+            stage=setup.split('\ntry:\n    if action=="stage":',1)[0]
+            ns={}
+            with patch("sys.argv",["stage","stage",str(root),"bash",""]):
+                exec(compile(stage,str(ENTRY),"exec"),ns)
+            dest=ns["dest"]
+            files={"runtime.bash":b"true","local.bash":b"# as installed"}
+            ns["pins"]={"runtime.bash":ns["digest"](files["runtime.bash"])}
+            ns["fill"](dest,files)
+            ns["store"](dest/"release.json",ns["receipt"](files,ns["console"][1]))
+            ns["station"]="operator/checked@"+"b"*40
+            ns["git_source"]=lambda *args:{k:b"# fixture" for k in ns["private"]}
+            ns["stage"]()
+            self.assertTrue((dest/"station/audit.py").is_file())
+            self.assertTrue((dest/"studio/studio_node.py").is_file())
+            ns["git_source"]=lambda *args:self.fail("second request")
+            ns["stage"]()
+            self.assertEqual((dest/"local.bash").read_bytes(),files["local.bash"])
+            (dest/"station/audit.py").write_bytes(b"edited")
+            with self.assertRaisesRegex(ValueError,"Lokale Änderung"):
+                ns["stage"]()
+
