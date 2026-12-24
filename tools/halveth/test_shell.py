@@ -158,6 +158,22 @@ class ShellTests(unittest.TestCase):
         self.assertEqual(self.calls(), [])
         self.assertFalse(self.state.exists())
 
+    def test_only_exact_lab_command_requests_fast_forward(self):
+        self.shell("""
+            _halveth_audit_python() {
+                [[ $# == 2 && $1 == "$_halveth_audit_dir/lab_update.py" && $2 == --latest ]] || return 97
+                flag=yes
+            }
+            rc=0
+            halveth labor aktualisieren forciert || rc=$?
+            [[ $rc == 2 && -z ${flag-} ]]
+            halveth labor info
+            [[ -z ${flag-} ]]
+            halveth labor aktualisieren
+            [[ $flag == yes ]]
+        """)
+        self.assertEqual(self.calls(), ["labor", "info"])
+
     def test_missing_dispatcher_rejected(self):
         self.shell('source "$1"', expected=2, prefix="")
         self.assertFalse(self.state.exists())

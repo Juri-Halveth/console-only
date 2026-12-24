@@ -322,6 +322,15 @@ def extension_reference(baseline):
     return expected
 
 
+def v_difference(source, original):
+    """Diagnose one literal carriage return only. Never change the comparison or code."""
+    for before, after in (("log=${log//''/};", "log=${log//'\r'/};"),
+                          ("log=${log//'\r'/};", "log=${log//''/};")):
+        if source.count(before)==1 and bindings(source.replace(before,after,1)).get('v')==original:
+            return 'CR_LITERAL_CHANGED'
+    return 'DECLARATION_DIVERGED'
+
+
 def compare(raw, baseline):
     result={}
     if baseline.get('schema')!='halveth.bindings.v1':
@@ -602,6 +611,14 @@ def main():
     data = path.read_bytes()
     manifest=json.loads(data)
     views=compare(raw,manifest)
+    if views.get('v',{}).get('reason')=='router/manifest' and 'v' in raw and 'v' in manifest['routes']:
+        previous=manifest['routes']['v']
+        row=views['v']
+        row['reason']=v_difference(source,previous)
+        row['expected_route_sha256']=previous['route_sha256']
+        row['observed_route_sha256']=raw['v']['route_sha256']
+        row['same_paths']=previous['paths']==raw['v']['paths']
+        row['same_pins']=previous['pins']==raw['v']['pins']
     active = extension()
     bundle_state = 'DIVERGED' if active != extension_reference(manifest) else (
         'UNKNOWN' if not active or not all(active.values()) else 'PINNED_HISTORICAL')
@@ -629,6 +646,9 @@ def main():
     for k,d in views.items():
         if d.get('branch',k)==k and (args.action!='kurz' or d['status']!='PINNED_HISTORICAL'):
             print(f"{k:16} {d['status']:18} {d.get('binding',d.get('reason',''))}")
+        if k=='v' and 'observed_route_sha256' in d:
+            print('v · Definition',d['expected_route_sha256'][:12],'→',d['observed_route_sha256'][:12],
+                  '| gleiche Pfade',d['same_paths'],'| gleiche Pins',d['same_pins'],'| Basis unverändert')
     for k,d in info['repositories'].items():
         print(k,d['status'],d.get('head',''),d.get('reason',''),
               '(lokaler Vergleich mit', d['target_ref'] + ', Remote-Stand ungeprüft)')

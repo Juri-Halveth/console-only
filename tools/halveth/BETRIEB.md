@@ -20,6 +20,7 @@ Der erste Lauf erfasst die lokale Vergleichsbasis in `~/.halveth-local-runs/bind
 |---|---|
 | `halveth bereit` | Werkzeuge, Belegordner, Routen, AI-Voraussetzungen, Publisher und Projekte. Alte Messungen sind mit Alter gekennzeichnet. |
 | `halveth bereit --online` | Zusätzlich öffentlicher GitHub-Stand des Forschungslabors im Vergleich zum lokalen HEAD. Kein Schreibzugriff. |
+| `halveth labor aktualisieren` | Ausschließlich auf ausdrücklichen Aufruf das saubere lokale Labor auf den aktuellen öffentlichen Hauptzweig vorziehen. Die Git-Abstammung wird vorab geprüft. Keine inhaltliche Freigabe fremder Commits. |
 | `halveth bereit --review` | Nach lokaler Bindungsprüfung das bisherige `halveth ai review-status` aufrufen und dessen NOVA-Ergebnis mit dem freigegebenen Hash vergleichen. |
 | `halveth status` | Zusätzliche Bindungen und bisherige Statusanzeige. Die alte Prüfung sieht ihre ursprüngliche Funktionsdefinition. |
 | `halveth status --bindings` | Nur die Übersicht. Kein Start der Ziele, kein Download. |
@@ -33,6 +34,7 @@ Der erste Lauf erfasst die lokale Vergleichsbasis in `~/.halveth-local-runs/bind
 | `halveth studio --benchmark` | Statischer Bildvergleich mit und ohne gemeinsame Zeichenaufrufe. |
 | `halveth quantus audit --web` | Station, Webstand, Upstream, Veröffentlichungsvorprüfung und getrennte Beobachtungen. |
 | `halveth quantus audit --full` | Ergänzt Geräte, externen Knoten und einen getrennten RTX-Messpunkt. |
+| `halveth quantus audit --miner-datei` | Prüft lesbare Windows-Minerdateien unter `50_RUNTIME/QUANTUS_MAINNET` getrennt vom Prozess. Optional den absoluten Dateipfad anfügen. Kein SSH und kein Start des Miners. |
 
 ## Welche Quelle gilt?
 
