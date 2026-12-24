@@ -1,0 +1,258 @@
+#!/usr/bin/env bash
+# Run with source in an existing HALVETH shell. No browser, file picker,
+# changes to existing repositories, Git prompts or automatic service starts.
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+    echo 'Mit source in der HALVETH-Bash laden.' >&2
+    exit 2
+fi
+_hvb_sources() {
+    "$hv_python" -I -B -X utf8 - "$1" "$HOME" "$hv_bash" "$hv_station" <<'PY'
+from pathlib import Path
+import concurrent.futures, hashlib, os, re, shutil, stat, subprocess, sys, tempfile, urllib.request, shlex
+
+action, home, bash, station = sys.argv[1:]
+home = Path(home).resolve(strict=True)
+base = home / ".local/share/halveth"
+rel = ".local/share/halveth/betrieb-20261224"
+dest = home / rel
+os.umask(0o077)
+console = ("console-only", "33e353a7b52746f308d5d67801f779f685025c5f")
+lab = ("halveth-forschungslabor", "a6c07b7c6713b321a53d1f6a688228ebc5f4c334")
+public = {
+    console: {"tools/halveth/"+n:n for n in (
+        "album.py", "bridge.py", "check_station.py", "history_check.py", "runtime.bash",
+        "runtime.py", "scene.py", "scene_benchmark.py", "BETRIEB.md")},
+    lab: {"branches/fegefeuer-provenance-transducer/"+n:"fegefeuer/"+n for n in (
+        "evidence.py","occurrences.py","fegefeuer_core.py")},
+}
+pins = {'BETRIEB.md': '18757d21ef99220cf496cf8e792aa7aea9df665b67b6fb03cfba5feeec884cd3',
+ 'album.py': '39462f0d9f22990cad3fe3fba64c4d5357a675f86bf1a612716a295367f1f433',
+ 'bridge.py': '3fef5d1114c19d1f46f0314911b237558ca1965853982c429ff639b1eb885493',
+ 'check_station.py': 'e9950ae8cf28202b5dd7964f2a6285b35ca5672576c6a01605f2ee648cc76550',
+ 'fegefeuer/evidence.py': 'bfb07869a8316269135086bbf084626615212ac84921257d089af0a4ade5b1ae',
+ 'fegefeuer/fegefeuer_core.py': 'bacd152c7e98b70901a241d3ef712d897ee4a3c84e2dcfbc2369aaf5b03b07eb',
+ 'fegefeuer/occurrences.py': 'a64b6e1b742e07d81506f27c4f5ddfb489e6e5d703158246ff8fb9a0e30170cd',
+ 'history_check.py': '76552853a212565eee0b086c20acb86fbf99969c781bcc3c9dd8c009e97ed463',
+ 'runtime.bash': 'e8e06713cbd31cf472aec62e9e80867dbed9952e9d7512c7cbbccbbd5b7d4a34',
+ 'runtime.py': 'c0cc04598cacb24c527aa8d2ee1f6b006e714ef09533d3cf847276586fc33cb4',
+ 'scene.py': 'e94dafcc12b8690581c1f18aea7c20876d4c287dada893a17c1931cb88fe6873',
+ 'scene_benchmark.py': '500d192e8f5b80964fe44562dd0a791e4240f7feb3c88668c0a2194e04edc7d8'}
+private = ["station/"+name for name in (
+    "audit.py","chain.py","channel.py","installed.py","publish_plan.py","release_0_1_2.py","AUDIT.md")]
+private += ["studio/studio_node.py"]
+private += ["dist/station-0.1.2/"+name for name in (
+    "components.json","SHA256SUMS.txt","index.html","lucineta-quantus-windows-x64.exe")]
+
+def require(ok, text):
+    if not ok:
+        raise ValueError(text)
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+def validate(path):
+    require(not path.is_symlink() and not getattr(path,"is_junction",lambda:False)(), "Verknüpfung am Ziel")
+    return path
+
+def read_public(item):
+    repo, commit, src, local = item
+    url = f"https://raw.githubusercontent.com/Juri-Halveth/{repo}/{commit}/{src}"
+    for attempt in range(2):
+        try:
+            with urllib.request.urlopen(url,timeout=18) as res:
+                require(res.status == 200 and res.geturl()==url, "Unerwartete Antwort")
+                data=res.read(512*1024)
+            require(digest(data)==pins[local], "Geänderte öffentliche Quelle "+local)
+            return local, data
+        except OSError:
+            if attempt:
+                raise ValueError("Quelle nicht erreichbar "+local) from None
+
+def git_source(repo, commit, paths):
+    # Read a pinned commit in a fresh directory. Do not select or edit a user's worktree.
+    env={k:v for k,v in os.environ.items() if not k.startswith("GIT_")}
+    env.update(GIT_OPTIONAL_LOCKS="0",GIT_TERMINAL_PROMPT="0",GCM_INTERACTIVE="Never",
+               GIT_ALLOW_PROTOCOL="https",GIT_NO_REPLACE_OBJECTS="1",GH_PROMPT_DISABLED="1")
+    with tempfile.TemporaryDirectory() as tmp:
+        def run(*cmd):
+            return subprocess.run(cmd, env=env, cwd=tmp, stdin=subprocess.DEVNULL,
+                  stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True, timeout=60).stdout
+        run("git","init","-q","--bare")
+        remote="https://github.com/"+repo+".git"
+        try:
+            run("git","-c","credential.interactive=false","fetch","-q","--depth=1","--no-tags",remote,commit)
+        except subprocess.CalledProcessError:
+            if not shutil.which("gh"):
+                raise
+            run("gh","repo","clone",repo,"repo","--","--bare","--depth=3","--no-tags")
+            tmp=str(Path(tmp)/"repo")
+        require(run("git","rev-parse","--verify",commit+"^{commit}").decode().strip()==commit,
+                "Falsche Revision")
+        result={}
+        for path, target in paths.items():
+            ref=commit+":"+path
+            require(0 < int(run("git","cat-file","-s",ref)) < 4*1024*1024,"Unerwartete Dateigröße")
+            result[target]=run("git","cat-file","blob",ref)
+        return result
+
+def store(path, data):
+    path.parent.mkdir(parents=True,exist_ok=True)
+    with path.open("xb") as f:
+        f.write(data)
+
+def settings():
+    # Keep local paths out of distributed sources. Shell metacharacters in
+    # any user-supplied path are quoted as data.
+    config={k:os.environ[k] for k in (
+        "HALVETH_PROJECTS","HALVETH_LAB_PATH","HALVETH_REVIEW_BRANCH",
+        "HALVETH_HISTORY_ARCHIVE","HALVETH_HISTORY_TIP","HALVETH_STATION_RELEASE"
+    ) if os.environ.get(k)}
+    roots=list(home.glob("LUCINETA-Kandidat-*/Station-0.1.2/releases/node-1.0.10_cli-2.3.0"))
+    if len(roots)==1 and roots[0].is_dir():
+        config.setdefault("HALVETH_STATION_RELEASE",roots[0].as_posix())
+    archives=list((home/"Downloads").glob("HALVETH-Nachhall-*.zip"))
+    if len(archives)==1 and archives[0].is_file():
+        config.setdefault("HALVETH_HISTORY_ARCHIVE",archives[0].as_posix())
+    return "".join(f'if [[ -z ${{{key}-}} ]]; then export {key}={shlex.quote(value)}; fi\n'
+                   for key,value in sorted(config.items())).encode()
+
+def stage():
+    base.mkdir(parents=True,exist_ok=True)
+    validate(base)
+    if validate(dest).exists():
+        for name,value in pins.items():
+            require(digest(validate(dest/name).read_bytes())==value,"Lokale Änderung "+name)
+        print("Vorhandene HALVETH-Module geprüft.")
+        return
+    print("HALVETH · Konsole und Forschungslabor werden geprüft.",flush=True)
+    requests=[(*source,k,v) for source,paths in public.items() for k,v in paths.items()]
+    try:
+        with concurrent.futures.ThreadPoolExecutor(5) as pool:
+            files=dict(pool.map(read_public,requests))
+    except ValueError:
+        files={}
+        for (repo,commit),paths in public.items():
+            files.update(git_source("Juri-Halveth/"+repo,commit,paths))
+    require({k:digest(v) for k,v in files.items()}==pins,"Quellen stimmen nicht überein")
+    if station:
+        require(re.fullmatch(r"[a-zA-Z0-9_-]+/[a-zA-Z0-9_.-]+@[0-9a-f]{40}",station),
+                "Station als GitHub-Eigentümer/Projekt@Revision angeben")
+        try:
+            print("Station · Git-Zugriff ohne Anmeldedialog.",flush=True)
+            files.update(git_source(*station.split("@"),{k:k for k in private}))
+        except (OSError,ValueError,subprocess.SubprocessError):
+            print("Station nicht erreichbar. Die lokalen Prüfungen bleiben verfügbar.",file=sys.stderr)
+    files["local.bash"]=settings()
+    with tempfile.TemporaryDirectory(dir=base) as tmp:
+        new=Path(tmp)/"bundle"
+        for name,data in files.items():
+            if name.endswith(".py"):
+                compile(data,name,"exec")
+            store(new/name,data)
+        subprocess.run([bash,"--noprofile","--norc","-n",(new/"runtime.bash").as_posix()],check=True)
+        new.rename(dest)
+
+def startup(remove):
+    rc=validate(home/".bashrc")
+    exists=rc.is_file()
+    before=rc.read_bytes() if exists else b""
+    block=('\n# HALVETH Betrieb 20261224 BEGIN\n'
+           'if declare -F halveth >/dev/null && [[ -f "$HOME/'+rel+'/runtime.bash" ]]; then\n'
+           '    source "$HOME/'+rel+'/local.bash" &&\n'
+           '    source "$HOME/'+rel+'/runtime.bash" || echo "HALVETH-Erweiterung nicht geladen" >&2\n'
+           'fi\n# HALVETH Betrieb 20261224 END\n').encode()
+    count=before.count(block)
+    require(b"\x00" not in before and count<=1 and before.count(b"# HALVETH Betrieb 20261224 BEGIN")==count
+            and before.count(b"# HALVETH Betrieb 20261224 END")==count and b"# HALVETH-Betrieb BEGIN" not in before,
+            "Startdatei enthält einen anderen oder veränderten Block")
+    if bool(count)!=remove:
+        return
+    after=before.replace(block,b"",1) if remove else before+block
+    backup=validate(base/"start-backups"/("bashrc-"+digest(before)+".bak"))
+    if not backup.exists():
+        store(backup,before)
+    require(backup.read_bytes()==before,"Sicherung ungültig")
+    with tempfile.TemporaryDirectory(dir=home) as tmp:
+        new=Path(tmp)/"bashrc"
+        store(new,after)
+        if exists:
+            os.chmod(new,stat.S_IMODE(rc.stat().st_mode))
+        subprocess.run([bash,"--noprofile","--norc","-n",new.as_posix()],check=True)
+        require(rc.exists()==exists and (not exists or rc.read_bytes()==before),"Parallele Änderung")
+        os.replace(new,rc)
+    print("Startdatei gesichert",backup)
+
+try:
+    if action=="stage":
+        stage()
+    elif action in ("install","remove"):
+        startup(action=="remove")
+    else:
+        raise ValueError("Aktion unbekannt")
+except (OSError,ValueError,SyntaxError,subprocess.SubprocessError) as e:
+    sys.exit("HALVETH · "+str(e))
+PY
+}
+_hvb_start() {
+    local hv_station= hv_python= hv_bash="$BASH" hv_item hv_save= hv_full= hv_interactive= hv_remove= rc=0
+    local hv_dir="$HOME/.local/share/halveth/betrieb-20261224"
+    for hv_item in "$@"; do
+        case "$hv_item" in
+            --station=*) hv_station=${hv_item#*=} ;;
+            --sichern) hv_save=1 ;;
+            --full) hv_full=1 ;;
+            --interactive) hv_interactive=1 ;;
+            --remove) hv_remove=1 ;;
+            *) echo 'Unbekannte Option' >&2; return 2 ;;
+        esac
+    done
+    for hv_item in py python3 python; do
+        if type -P "$hv_item" >/dev/null && command "$hv_item" -IB -c 'import sys; sys.exit(sys.version_info<(3,11))' >/dev/null 2>&1; then
+            hv_python=$hv_item
+            break
+        fi
+    done
+    [[ -n $hv_python ]] || { echo 'Python ab 3.11 fehlt.' >&2; return 2; }
+    if type -P cygpath >/dev/null; then
+        [[ -f $hv_bash.exe ]] && hv_bash="$hv_bash.exe"
+        hv_bash=$(cygpath -am "$hv_bash") || return 2
+    fi
+    if [[ -n $hv_remove ]]; then
+        _hvb_sources remove || return 2
+        if [[ ${_halveth_audit_dir-} == "$hv_dir" && -n ${_halveth_audit_installed-} ]]; then
+            halveth status --ohne-erweiterung || return 2
+        fi
+        return 0
+    fi
+    declare -F halveth >/dev/null || { echo 'Vorhandene HALVETH-Bash erforderlich.' >&2; return 2; }
+    if [[ -n ${_halveth_audit_installed-} && ${_halveth_audit_dir-} != "$hv_dir" ]]; then
+        echo 'Andere Erweiterung aktiv. Keine Änderung.' >&2
+        return 2
+    fi
+    _hvb_sources stage || return 2
+    local was_active=${_halveth_audit_installed-}
+    source "$hv_dir/local.bash" && source "$hv_dir/runtime.bash" || return 2
+    if ! _halveth_audit_check init || ! _hvb_sources install; then
+        if [[ -z $was_active ]]; then halveth status --ohne-erweiterung; fi
+        return 2
+    fi
+    echo 'HALVETH aktiv. Keine laufenden Programme gewechselt.'
+    if [[ -n $hv_save ]]; then halveth vier-filme sichern || rc=$?; fi
+    halveth status --bindings || rc=$?
+    if [[ -n ${HALVETH_REVIEW_BRANCH-} ]]; then halveth status --historie || rc=$?; fi
+    if [[ -n $hv_full ]]; then
+        if [[ -f $hv_dir/station/audit.py ]]; then
+            local -a scope=(--full)
+            if [[ -n $hv_interactive ]]; then scope+=(--interactive); fi
+            halveth quantus audit "${scope[@]}" || rc=$?
+        else
+            echo 'Quantus-Audit offen. Bestehende lokale Statusbefehle folgen.'
+            halveth quantus station check || :
+            halveth quantus geraet status pc || :
+            (( rc )) || rc=2
+        fi
+    fi
+    return "$rc"
+}
+_hvb_done() { unset -f _hvb_done _hvb_start _hvb_sources; return "$1"; }
+if _hvb_start "$@"; then _hvb_done 0; else _hvb_done "$?"; fi
