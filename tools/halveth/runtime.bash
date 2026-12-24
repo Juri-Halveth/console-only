@@ -10,12 +10,17 @@ if ! declare -F halveth >/dev/null; then
     return 2
 fi
 if [[ $(declare -f halveth) == *'_halveth_audit_route "$@"'* ]]; then
-    [[ ${_halveth_audit_installed-} == "$(declare -f halveth)" ]] && return 0
-    printf '%s\n' 'Veränderte Bindung. Neue Sitzung zum Prüfen verwenden.' >&2
-    return 2
+    if [[ ${_halveth_audit_installed-} != "$(declare -f halveth)" || -z ${_halveth_audit_saved-} ]]; then
+        printf '%s\n' 'Veränderte Bindung. Neue Sitzung zum Prüfen verwenden.' >&2
+        return 2
+    fi
+    # Keep both the original text and the installed function. Its two hooks
+    # are looked up dynamically. An upgrade need not reparse any heredocs.
+else
+    _halveth_audit_saved=$(declare -f halveth) || return 2
+    unset _halveth_audit_installed
 fi
 _halveth_audit_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P) || return 2
-_halveth_audit_saved=$(declare -f halveth) || return 2
 [[ $_halveth_audit_saved == 'halveth ()'* && $_halveth_audit_saved == *'{'* ]] || return 2
 
 _halveth_audit_python() {
@@ -63,6 +68,11 @@ _halveth_ready() {
 }
 _halveth_audit_quantus() {
     local client
+    if [[ ${1-} == --miner-datei ]]; then
+        shift
+        _halveth_audit_python "$_halveth_audit_dir/miner_file.py" "$@" </dev/null
+        return $?
+    fi
     local -x HALVETH_GIT_SSH="${HALVETH_GIT_SSH-}"
     if [[ -z $HALVETH_GIT_SSH ]] && type -P cygpath >/dev/null && client=$(type -P ssh); then
         HALVETH_GIT_SSH=$(cygpath -am "$client") || return 2
@@ -79,6 +89,7 @@ _halveth_audit_quantus() {
 _halveth_audit_intercepts() {
     case ${1-} in
         status|pruefen|bereit|ai|--help|-h|help|'') return 0 ;;
+        labor) [[ ${2-} == aktualisieren ]] ;;
         quantus) [[ ${2-} == audit ]] ;;
         studio) [[ ${2-} == pruefen || ${2-} == --receipt-demo || ${2-} == --quelle || ${2-} == --benchmark ]] ;;
         vier-filme) [[ ${2-} == sichern ]] ;;
@@ -110,6 +121,9 @@ _halveth_audit_route() {
             if (( second )); then return "$second"; fi
             return "$first" ;;
         bereit) _halveth_ready "${@:2}" ;;
+        labor)
+            [[ $# == 2 && $2 == aktualisieren ]] || return 2
+            _halveth_audit_python "$_halveth_audit_dir/lab_update.py" --latest </dev/null ;;
         quantus) _halveth_audit_quantus "${@:3}" ;;
         vier-filme) [[ $# == 2 ]] || return 2; _halveth_audit_check sichern ;;
         studio)
@@ -129,13 +143,15 @@ _halveth_audit_route() {
             (builtin eval "$_halveth_audit_saved" && halveth "$@") ;;
         *)
             (builtin eval "$_halveth_audit_saved" && halveth "$@") || return $?
-            printf '%s\n' '  bereit [--online] [--review]' '  status --bindings | status --historie | pruefen --bindings' \
-                '  quantus audit --web|--full [--interactive] [--json]' \
+            printf '%s\n' '  bereit [--online] [--review]' '  labor aktualisieren (nur Fast-Forward, schreibt lokales main)' \
+                '  status --bindings | status --historie | pruefen --bindings' \
+                '  quantus audit --web|--full [--interactive] [--json] | quantus audit --miner-datei [DATEI]' \
                 '  vier-filme sichern | studio --quelle | studio --receipt-demo | studio --benchmark' ;;
     esac
 }
 # Keep the original routes and their pin literals visible to declare -f.
 # Bash quotes the function body itself. Input to the prefix is constant.
+if [[ -z ${_halveth_audit_installed-} ]]; then
 builtin eval 'halveth () {
     if _halveth_audit_intercepts "$@"; then
         _halveth_audit_route "$@"
@@ -143,3 +159,4 @@ builtin eval 'halveth () {
     fi
 '"${_halveth_audit_saved#*\{}" || return 2
 _halveth_audit_installed=$(declare -f halveth) || return 2
+fi

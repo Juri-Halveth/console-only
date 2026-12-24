@@ -94,6 +94,15 @@ class RuntimeTests(unittest.TestCase):
         self.module.write_bytes(b'changed')
         self.assertEqual(rt.compare(raw, baseline)['ai']['status'], 'DIVERGED')
 
+    def test_carriage_return_diagnostic_cannot_approve_changed_code(self):
+        body = '    case "$1" in\n        v)\n            ' + "log=${log//'\r'/};" + '\n        ;;\n'
+        body += '        status | pruefen | ai | quantus | studio)\n            :\n        ;;\n'
+        original = rt.bindings(body)
+        without = body.replace('\r','')
+        self.assertEqual(rt.v_difference(without,original['v']), 'CR_LITERAL_CHANGED')
+        self.assertEqual(rt.v_difference(without.replace('log=', 'other='),original['v']), 'DECLARATION_DIVERGED')
+        self.assertEqual(rt.compare(rt.bindings(without),rt.expected(original))['v']['status'], 'DIVERGED')
+
     def test_cli_enrollment_and_failures(self):
         self.assertEqual(self.cli('init').returncode, 0)
         file = self.state / 'bindings-v1.json'
