@@ -541,6 +541,25 @@ def receipt(kind):
     return STATE/(datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')+'-'+kind+'-'+uuid.uuid4().hex[:8])
 
 
+def latest_album():
+    """Order by receipt second and, for ties only, by the final checksum write."""
+    candidates = [p for p in STATE.glob('*-album-*')
+                  if re.fullmatch(r'[0-9]{8}T[0-9]{6}Z-album-[a-f0-9]{8}', p.name)]
+    stamp = max((p.name[:16] for p in candidates), default=None)
+    group = [p for p in candidates if p.name[:16] == stamp]
+    if not group:
+        return None
+    finished = []
+    for p in group:
+        marker = p/'manifest.sha256'
+        if p.is_symlink() or marker.is_symlink() or not marker.is_file():
+            return None
+        finished.append((marker.stat().st_mtime_ns, p))
+    last = max(t for t, _ in finished)
+    newest = [p for t, p in finished if t == last]
+    return newest[0] if len(newest) == 1 else None
+
+
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('mode',choices=['init','status','pruefen','studio','ai','sichern','sichten','szene','historie','review-check','v-recover','arbeitscheck'])
@@ -550,11 +569,9 @@ def main():
     if args.mode == 'sichten':
         sys.path.insert(0,str(HERE))
         import album
-        selected = max((x for x in STATE.glob('*-album-*')
-                        if re.fullmatch(r'[0-9]{8}T[0-9]{6}Z-album-[a-f0-9]{8}',x.name)),
-                       key=lambda x:x.name, default=None)
+        selected = latest_album()
         if selected is None or selected.is_symlink() or not (selected/'manifest.json').is_file():
-            print('OFFEN Keine vollständige letzte Sicherung. Mit halveth vier-filme sichern anlegen.')
+            print('OFFEN Keine eindeutige vollständige letzte Sicherung. Mit halveth vier-filme sichern anlegen.')
             return 2
         report = album.review(selected)
         report['backup'] = selected.name

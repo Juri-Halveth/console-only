@@ -179,22 +179,30 @@ class ShellTests(unittest.TestCase):
         v)
             local log=$2
             log=${log//$'\r'/}
-            printf '%s' "$log" ;;
+            observed=$log ;;
         ai)""")
         result = self.shell(r'''
+            trap 'printf "Test step %s, Bash %s, statement %s\\n" "$LINENO" "$BASH_VERSION" "$BASH_COMMAND" >&2' ERR
             _halveth_audit_check init
             cp "$HALVETH_LOCAL_STATE/bindings-v1.json" original.json
             halveth status --ohne-erweiterung
-            bad=$(declare -f halveth)
-            bad=${bad//$'\r'/}
+            # Simulate the broken declaration directly. No command
+            # substitution transports the filtered CR through MSYS pipes.
+            filter="log=\${log//'"$'\r'"'/};"
+            empty="log=\${log//''/};"
+            bad=${before/"$filter"/"$empty"}
+            [[ $bad != "$before" ]]
             builtin eval "$bad"
-            [[ $(halveth v $'x\ry') != xy ]]
+            halveth v $'x\ry'
+            [[ $observed == $'x\ry' ]]
             source "$1"
             [[ $_halveth_audit_saved == "$before" ]]
-            [[ $(halveth v $'x\ry') == xy ]]
+            halveth v $'x\ry'
+            [[ $observed == xy ]]
             halveth status --bindings
             source "$1"
-            [[ $(halveth v $'x\ry') == xy ]]
+            halveth v $'x\ry'
+            [[ $observed == xy ]]
             cmp original.json "$HALVETH_LOCAL_STATE/bindings-v1.json"
             halveth status --ohne-erweiterung
             [[ $(declare -f halveth) == "$before" ]]

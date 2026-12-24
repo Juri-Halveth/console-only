@@ -41,7 +41,10 @@ def online():
 
 def history(kind):
     try:
-        d = max(rt.STATE.glob("*-" + kind + "-*"), key=lambda p: p.name)
+        d = rt.latest_album() if kind == "album" else max(
+            rt.STATE.glob("*-" + kind + "-*"), key=lambda p: p.name)
+        if d is None:
+            return "offen"
         stamp = datetime.strptime(d.name[:16], "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc)
         if kind == "album":
             raw = (d / "manifest.json").read_bytes()
