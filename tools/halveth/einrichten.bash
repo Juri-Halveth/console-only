@@ -15,12 +15,12 @@ action, home, bash, station = sys.argv[1:]
 home = Path(home).resolve(strict=True)
 base = home / ".local/share/halveth"
 prior = ".local/share/halveth/betrieb-20261224"
-previous = (prior,prior+"-r2")
-rel = prior+"-r3"
+previous = (prior,prior+"-r2",prior+"-r3")
+rel = prior+"-r4"
 dest = home / rel
 os.umask(0o077)
-console = ("console-only", "3ac6d433b4da461c3fd21fcf8b6cbf8cce447b88")
-lab = ("halveth-forschungslabor", "a6c07b7c6713b321a53d1f6a688228ebc5f4c334")
+console = ("console-only", "6c413e531e2ccad21c059b137d4a90d2c99b754c")
+lab = ("halveth-forschungslabor", "6d1214d73ffee4abf21056075e0ea141045f038f")
 public = {
     console: {"tools/halveth/"+n:n for n in (
         "album.py", "bridge.py", "check_station.py", "history_check.py", "runtime.bash",
@@ -29,22 +29,22 @@ public = {
     lab: {"branches/fegefeuer-provenance-transducer/"+n:"fegefeuer/"+n for n in (
         "evidence.py","occurrences.py","fegefeuer_core.py")},
 }
-pins = {'BETRIEB.md': '740525615acdc9f8cc89c1a9be6705ba4084a9b605625d84ad01e91bbf4122a3',
- 'album.py': '39462f0d9f22990cad3fe3fba64c4d5357a675f86bf1a612716a295367f1f433',
+pins = {'BETRIEB.md': '4ef48893a6be1cb7b4760d677d331389fc8dcb3386632c05ab461425e5a424a7',
+ 'album.py': 'bfa4c0b378682770f3c6913117e9344ce87310b8c225647d6fb90eba7f24079e',
  'bridge.py': '3fef5d1114c19d1f46f0314911b237558ca1965853982c429ff639b1eb885493',
  'check_station.py': 'e9950ae8cf28202b5dd7964f2a6285b35ca5672576c6a01605f2ee648cc76550',
  'fegefeuer/evidence.py': 'bfb07869a8316269135086bbf084626615212ac84921257d089af0a4ade5b1ae',
  'fegefeuer/fegefeuer_core.py': 'bacd152c7e98b70901a241d3ef712d897ee4a3c84e2dcfbc2369aaf5b03b07eb',
- 'fegefeuer/occurrences.py': 'a64b6e1b742e07d81506f27c4f5ddfb489e6e5d703158246ff8fb9a0e30170cd',
+ 'fegefeuer/occurrences.py': '637c2938676441401aac35d4c1ee5fefdd0573dcfeeedf0b6fc2d09ba1fd986d',
  'history_check.py': 'b5114c33224619bb4b0a9914ba64918f459100f99d8ab05f1267065b79c5df78',
  'lab_update.py': '5e65ddf48f93ed01ea21061358f02528afc6038bc51ef75f6c22051c8d3dcb39',
- 'miner_file.py': '554bbd0d909a1b0d3f6c8d9e92d031367e93b3641c30cd4f4f4301808fabd672',
- 'ready.py': '7271911af9927dcb894359df423ee0803f305ecb59feeb5075007360f0af67f3',
+ 'miner_file.py': 'ba1a0091cb4663e72b3ad47c8f3cb885b60578e403623581eca1b803c9cc32c5',
+ 'ready.py': '1a60317de21bb4fcc32d5de6f0d129c5d30bd46c40cc269d536eae36f5bf8722',
  'review_readback.py': '461dd66bd18b595e80240dc1be005fe257f27b1b23dbdeec29ad5daaba90c01f',
- 'runtime.bash': '0f43ed1fba776409b443d18ea5fb309ba8ea5b2bcb93d35948ad48bec6cbbe70',
- 'runtime.py': 'a2136d0e07f0af595a1605225302f500f6d442df6c0ddde13a0c07e581a6d71b',
+ 'runtime.bash': '5d79e99322fc10dafa87c185761b19523ce4e2bc87c933a2b5af3e493d591efc',
+ 'runtime.py': '44749fb3b9c218c7d2a8f8e1dcebe81dce9da6e3bdfdff319996ab51a06b8382',
  'scene.py': 'e94dafcc12b8690581c1f18aea7c20876d4c287dada893a17c1931cb88fe6873',
- 'scene_benchmark.py': '500d192e8f5b80964fe44562dd0a791e4240f7feb3c88668c0a2194e04edc7d8'}
+ 'scene_benchmark.py': '74b3d55b2534a6105b89c60cc2d8b0b1d11a64371c210d3415544f4fc29f203b'}
 private = ["station/"+name for name in (
     "audit.py","chain.py","channel.py","installed.py","publish_plan.py","release_0_1_2.py","AUDIT.md")]
 private += ["studio/studio_node.py"]
@@ -261,6 +261,11 @@ def startup(remove):
 try:
     if action=="stage":
         stage()
+    elif action=="work":
+        mark=validate(dest/"arbeit.aktiv")
+        if not mark.exists():
+            store(mark,b"pc pi\n")
+        require(mark.is_file() and mark.read_bytes()==b"pc pi\n","Unbekannter Arbeitsmodus")
     elif action in ("install","remove"):
         startup(action=="remove")
     else:
@@ -276,7 +281,7 @@ _hvb_rc() {
 _hvb_start() {
     local hv_station= hv_python= hv_bash="$BASH" hv_item hv_save= hv_full= hv_interactive= hv_remove= rc=0
     local hv_prior="$HOME/.local/share/halveth/betrieb-20261224"
-    local hv_dir="$hv_prior-r3" hv_previous= hv_ready= hv_lab= hv_file=
+    local hv_dir="$hv_prior-r4" hv_work= hv_review_album= hv_previous= hv_ready= hv_lab= hv_file=
     local -a hv_opts=()
     for hv_item in "$@"; do
         case "$hv_item" in
@@ -289,6 +294,8 @@ _hvb_start() {
                 [[ -z $hv_lab ]] || { echo 'Nur einen Labor-Modus wählen.' >&2; return 2; }
                 hv_lab=$hv_item ;;
             --sichern) hv_save=1 ;;
+            --sichten) hv_review_album=1 ;;
+            --arbeit) hv_work=1 ;;
             --full) hv_full=1 ;;
             --interactive) hv_interactive=1 ;;
             --remove) hv_remove=1 ;;
@@ -319,7 +326,7 @@ _hvb_start() {
             echo 'Router geändert. Keine Änderung.' >&2
             return 2
         fi
-        if [[ ${_halveth_audit_dir-} -ef "$hv_prior" || ${_halveth_audit_dir-} -ef "$hv_prior-r2" ]]; then
+        if [[ ${_halveth_audit_dir-} -ef "$hv_prior" || ${_halveth_audit_dir-} -ef "$hv_prior-r2" || ${_halveth_audit_dir-} -ef "$hv_prior-r3" ]]; then
             hv_previous=$_halveth_audit_dir
         elif [[ ! ${_halveth_audit_dir-} -ef "$hv_dir" ]]; then
             echo 'Andere Erweiterung aktiv. Keine Änderung.' >&2
@@ -336,8 +343,14 @@ _hvb_start() {
         fi
         return 2
     fi
-    echo 'HALVETH aktiv. Keine laufenden Programme gewechselt.'
+    echo 'HALVETH aktiv. Ab hier folgen die ausgewählten Einzelprüfungen.'
+    if [[ -n $hv_work ]]; then
+        _hvb_sources work || return 2
+        echo 'Arbeitsmodus aktiviert. Stoppe PC- und Pi-Miner über die vorhandene Steuerung.'
+        halveth arbeit pause || _hvb_rc $?
+    fi
     if [[ -n $hv_save ]]; then halveth vier-filme sichern || _hvb_rc $?; fi
+    if [[ -n $hv_review_album ]]; then halveth vier-filme sichten || _hvb_rc $?; fi
     if [[ $hv_lab == --labor-aktuell ]]; then
         halveth labor aktualisieren || _hvb_rc $?
     elif [[ $hv_lab == --labor-ff ]]; then
