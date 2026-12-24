@@ -19,7 +19,7 @@ previous = (prior,prior+"-r2")
 rel = prior+"-r3"
 dest = home / rel
 os.umask(0o077)
-console = ("console-only", "678dc162d9cf9692492ef949e687399f636ae3a9")
+console = ("console-only", "3ac6d433b4da461c3fd21fcf8b6cbf8cce447b88")
 lab = ("halveth-forschungslabor", "a6c07b7c6713b321a53d1f6a688228ebc5f4c334")
 public = {
     console: {"tools/halveth/"+n:n for n in (
@@ -37,7 +37,7 @@ pins = {'BETRIEB.md': '740525615acdc9f8cc89c1a9be6705ba4084a9b605625d84ad01e91bb
  'fegefeuer/fegefeuer_core.py': 'bacd152c7e98b70901a241d3ef712d897ee4a3c84e2dcfbc2369aaf5b03b07eb',
  'fegefeuer/occurrences.py': 'a64b6e1b742e07d81506f27c4f5ddfb489e6e5d703158246ff8fb9a0e30170cd',
  'history_check.py': 'b5114c33224619bb4b0a9914ba64918f459100f99d8ab05f1267065b79c5df78',
- 'lab_update.py': 'c95d8859f1d03b5fd56d7f931235b7f2d8f226069706b2a2e98a1efeaab35991',
+ 'lab_update.py': '5e65ddf48f93ed01ea21061358f02528afc6038bc51ef75f6c22051c8d3dcb39',
  'miner_file.py': '554bbd0d909a1b0d3f6c8d9e92d031367e93b3641c30cd4f4f4301808fabd672',
  'ready.py': '7271911af9927dcb894359df423ee0803f305ecb59feeb5075007360f0af67f3',
  'review_readback.py': '461dd66bd18b595e80240dc1be005fe257f27b1b23dbdeec29ad5daaba90c01f',
