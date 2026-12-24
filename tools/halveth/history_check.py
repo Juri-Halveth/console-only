@@ -31,21 +31,36 @@ TERMS = {
 }
 
 
+class Incomplete(ValueError):
+    """Fixed status codes only. No path, branch or stderr in the public record."""
+
+
 def git(repo, *args):
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     env.update(GIT_OPTIONAL_LOCKS="0", GIT_NO_LAZY_FETCH="1", GIT_ALLOW_PROTOCOL="",
                GIT_TERMINAL_PROMPT="0", GIT_NO_REPLACE_OBJECTS="1")
-    return subprocess.run(
-        ["git", "--no-pager", "-c", "core.fsmonitor=false", "-C", os.fspath(repo), *args],
-        env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=30, check=True,
-    ).stdout
+    try:
+        return subprocess.run(
+            ["git", "--no-pager", "-c", "core.fsmonitor=false", "-C", os.fspath(repo), *args],
+            env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=30, check=True,
+        ).stdout
+    except subprocess.TimeoutExpired as exc:
+        raise Incomplete("GIT_TIMEOUT") from exc
+    except OSError as exc:
+        raise Incomplete("GIT_UNAVAILABLE") from exc
+    except subprocess.CalledProcessError as exc:
+        if args[0] == "rev-parse":
+            code = "LOCAL_MAIN_UNAVAILABLE" if args[-1].startswith("refs/heads/main") else "LOCAL_TIP_UNAVAILABLE"
+        else:
+            code = "MAIN_PROBE_UNAVAILABLE" if args[-1].endswith("/" + MAIN) else "TIP_BLOB_UNAVAILABLE"
+        raise Incomplete(code) from exc
 
 
 def blob(repo, commit, name):
     ref = commit + ":" + BASE + name
     size = int(git(repo, "cat-file", "-s", ref))
     if not 0 < size <= LIMIT or git(repo, "cat-file", "-t", ref).strip() != b"blob":
-        raise ValueError("Invalid Git object")
+        raise Incomplete("INVALID_GIT_BLOB")
     return git(repo, "show", "--no-textconv", "--no-ext-diff", ref)
 
 
@@ -64,26 +79,34 @@ def describe(name, raw):
 
 
 def compare(archive, repo, tip="HEAD"):
-    if not re.fullmatch(r"HEAD|[0-9a-fA-F]{40}", tip):
-        raise ValueError("Expected full local commit id")
+    archive = Path(archive)
+    tip = tip.strip()
+    if not re.fullmatch(r"HEAD|[0-9a-fA-F]{40}(?:[0-9a-fA-F]{24})?", tip):
+        raise Incomplete("INVALID_TIP")
     old, main = [git(repo, "rev-parse", "--verify", ref+"^{commit}").decode().strip()
                  for ref in (tip, "refs/heads/main")]
     baseline = describe(MAIN, blob(repo, main, MAIN))
     result = dict(schema="halveth.history.v1", status="MATCH", main_probe=baseline, files={},
                   semantic_equivalence="UNKNOWN", archive_code_executed=False,
+                  main_source="refs/heads/main", live_remote=False,
                   scope="Four named files only. Mentions include comments and literals.")
+    if not archive.is_file():
+        raise Incomplete("ARCHIVE_MISSING")
     with zipfile.ZipFile(archive) as z:
         entries = z.infolist()
         for name in FILES:
             candidates = [m for m in entries if m.filename == BASE+name]
-            if len(candidates) != 1 or not 0 < candidates[0].file_size <= LIMIT:
-                raise ValueError("Expected one bounded member")
+            if len(candidates) != 1:
+                raise Incomplete("DUPLICATE_MEMBER" if candidates else "MEMBER_MISSING")
+            if not 0 < candidates[0].file_size <= LIMIT:
+                raise Incomplete("MEMBER_SIZE_INVALID")
             data = z.read(candidates[0])
             expected = blob(repo, old, name)
             row = {"match": data == expected, "git_sha256": hashlib.sha256(expected).hexdigest(),
                    "archive_sha256": hashlib.sha256(data).hexdigest()}
             if data != expected:
                 result["status"] = "MISMATCH"
+                row["crlf_normalized_equal"] = data.replace(b"\r\n", b"\n") == expected.replace(b"\r\n", b"\n")
             else:
                 summary = describe(name, data)
                 row["summary"] = summary
@@ -97,10 +120,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--archive", required=True, type=Path)
     parser.add_argument("--repo", required=True, type=Path)
-    parser.add_argument("--tip", default="HEAD", help="Full 40-digit local Git commit, default HEAD")
+    parser.add_argument("--tip", default="HEAD", help="Full local Git commit, default HEAD")
     args = parser.parse_args()
     try:
         result = compare(args.archive, args.repo, args.tip)
+    except Incomplete as exc:
+        result = dict(schema="halveth.history.v1", status="INCOMPLETE", reason=str(exc))
     except (OSError, ValueError, SyntaxError, RuntimeError, EOFError, subprocess.SubprocessError,
             zipfile.BadZipFile, OverflowError) as exc:
         result = dict(schema="halveth.history.v1", status="INCOMPLETE", reason=type(exc).__name__)

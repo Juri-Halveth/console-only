@@ -18,6 +18,9 @@ Der erste Lauf erfasst die lokale Vergleichsbasis in `~/.halveth-local-runs/bind
 
 | Aufruf | Prüfergebnis |
 |---|---|
+| `halveth bereit` | Werkzeuge, Belegordner, Routen, AI-Voraussetzungen, Publisher und Projekte. Alte Messungen sind mit Alter gekennzeichnet. |
+| `halveth bereit --online` | Zusätzlich öffentlicher GitHub-Stand des Forschungslabors im Vergleich zum lokalen HEAD. Kein Schreibzugriff. |
+| `halveth bereit --review` | Nach lokaler Bindungsprüfung das bisherige `halveth ai review-status` aufrufen und dessen NOVA-Ergebnis mit dem freigegebenen Hash vergleichen. |
 | `halveth status` | Zusätzliche Bindungen und bisherige Statusanzeige. Die alte Prüfung sieht ihre ursprüngliche Funktionsdefinition. |
 | `halveth status --bindings` | Nur die Übersicht. Kein Start der Ziele, kein Download. |
 | `halveth pruefen --bindings` | Strenger Vergleich. 1 bei Abweichung, 2 bei unvollständiger Prüfung oder ausstehender Git-Klärung. |
@@ -37,7 +40,9 @@ Die Erkennung wertet literale Ziele im äußeren Bash-Dispatcher und die erkannt
 
 `PINNED_HISTORICAL` steht für gleiche Bytes wie bei der Erstbeobachtung. `CURRENT` bezieht sich bei Git allein auf den lokalen Vergleich mit dem erwarteten Branch und der lokalen Tracking-Referenz. `DIRTY`, `AHEAD`, `BEHIND`, `DIVERGED`, `MISSING` und `UNKNOWN` bleiben getrennt. Es gibt kein automatisches Fetch, Pull, Checkout oder Zurücksetzen. Die eigentliche Herkunft des Studio-Manifests wird erst nach gesonderter Zuordnung bekannt.
 
-Ein NOVA-Freigabewert gehört zum geprüften Review-Objekt. Der statische Vergleich des Katalogs ersetzt die Freigabeprüfung des vorhandenen Adapters nicht. Ein offener Review kann daher den strengen Gesamtstatus 2 auslösen. Eine nachgewiesene Abweichung verhindert den regulären KI-Aufruf. Die lesende Review-Abfrage bleibt verfügbar.
+Ein NOVA-Freigabewert gehört zum geprüften Review-Objekt. Der Forschungskatalog ist für diese Prüfung entbehrlich. Die statische Anzeige prüft die Voraussetzungen und meldet das Ergebnis des Rücklesens weiterhin als offen. `halveth bereit --online --review` zeigt den aktuellen Rücklesetest separat. Ein offener Review kann den strengen Gesamtstatus 2 auslösen. Eine nachgewiesene Abweichung verhindert den regulären KI-Aufruf. Die lesende Review-Abfrage bleibt verfügbar.
+
+Die direkte Einrichtung verwendet ab der zweiten Ausgabe ein separates Installationsmanifest für die neuen Module. Die erste lokale Beobachtung der ursprünglichen HALVETH-Routen und Dateien bleibt erhalten. Ein neuer Prüfstand schreibt die lokale Erstbeobachtung nicht um. Der Vergleich dient zum Erkennen lokaler Änderungen. Für den Nachweis der Herkunft des Installationsskripts vor dem Laden dessen unabhängige Prüfsumme abgleichen.
 
 ## Lokale Arbeitsstände
 

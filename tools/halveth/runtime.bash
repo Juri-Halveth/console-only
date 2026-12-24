@@ -33,6 +33,34 @@ _halveth_audit_python() {
 _halveth_audit_check() {
     printf '%s\n' "$_halveth_audit_saved" | _halveth_audit_python "$_halveth_audit_dir/runtime.py" "$@"
 }
+_halveth_ready() {
+    local review= online= item primary=0 secondary=0 result
+    for item in "$@"; do
+        case "$item" in
+            --review) review=1 ;;
+            --online) online=--online ;;
+            *) printf '%s\n' 'halveth bereit [--online] [--review]' >&2; return 2 ;;
+        esac
+    done
+    printf '%s\n' "$_halveth_audit_saved" |
+        _halveth_audit_python "$_halveth_audit_dir/ready.py" ${online:+"$online"} || primary=$?
+    if [[ -n $review ]]; then
+        if _halveth_audit_check review-check; then
+            if result=$(builtin eval "$_halveth_audit_saved" && halveth ai review-status); then
+                printf '%s\0%s\n' "$_halveth_audit_saved" "$result" |
+                    _halveth_audit_python "$_halveth_audit_dir/review_readback.py" || secondary=$?
+            else
+                echo 'NOVA-Rücklesen offen. Details mit halveth ai review-status.'
+                secondary=2
+            fi
+        else
+            secondary=$?
+        fi
+    fi
+    if (( primary==1 || secondary==1 )); then return 1; fi
+    if (( primary || secondary )); then return 2; fi
+    return 0
+}
 _halveth_audit_quantus() {
     local client
     local -x HALVETH_GIT_SSH="${HALVETH_GIT_SSH-}"
@@ -50,7 +78,7 @@ _halveth_audit_quantus() {
 }
 _halveth_audit_intercepts() {
     case ${1-} in
-        status|pruefen|ai|--help|-h|help|'') return 0 ;;
+        status|pruefen|bereit|ai|--help|-h|help|'') return 0 ;;
         quantus) [[ ${2-} == audit ]] ;;
         studio) [[ ${2-} == pruefen || ${2-} == --receipt-demo || ${2-} == --quelle || ${2-} == --benchmark ]] ;;
         vier-filme) [[ ${2-} == sichern ]] ;;
@@ -81,6 +109,7 @@ _halveth_audit_route() {
             if (( first == 1 )); then return 1; fi
             if (( second )); then return "$second"; fi
             return "$first" ;;
+        bereit) _halveth_ready "${@:2}" ;;
         quantus) _halveth_audit_quantus "${@:3}" ;;
         vier-filme) [[ $# == 2 ]] || return 2; _halveth_audit_check sichern ;;
         studio)
@@ -100,7 +129,7 @@ _halveth_audit_route() {
             (builtin eval "$_halveth_audit_saved" && halveth "$@") ;;
         *)
             (builtin eval "$_halveth_audit_saved" && halveth "$@") || return $?
-            printf '%s\n' '  status --bindings | status --historie | pruefen --bindings' \
+            printf '%s\n' '  bereit [--online] [--review]' '  status --bindings | status --historie | pruefen --bindings' \
                 '  quantus audit --web|--full [--interactive] [--json]' \
                 '  vier-filme sichern | studio --quelle | studio --receipt-demo | studio --benchmark' ;;
     esac

@@ -55,98 +55,167 @@ def measure(p):
         return {"status":"UNKNOWN"}
 
 
+def _windows_path(value):
+    """Expand a Git Bash drive-root path for native Windows Python only."""
+    return re.sub(r'^/([A-Za-z])/', r'\1:/', value)
+
+
+def _local_path(value):
+    name = os.fspath(value).rstrip('\r\n')
+    return Path(_windows_path(name) if os.name == 'nt' else name)
+
+
 def git(root, *args):
     env = {k:v for k,v in os.environ.items() if not k.startswith('GIT_')}
-    env.update(GIT_OPTIONAL_LOCKS='0', GIT_NO_LAZY_FETCH='1', GIT_TERMINAL_PROMPT='0')
+    env.update(GIT_OPTIONAL_LOCKS='0', GIT_NO_LAZY_FETCH='1', GIT_TERMINAL_PROMPT='0',
+               GIT_ALLOW_PROTOCOL='', GIT_NO_REPLACE_OBJECTS='1')
     try:
-        return subprocess.check_output(['git','--no-pager','-c','core.fsmonitor=false','-C',str(root),*args],
-            env=env, stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30).decode('utf-8','surrogateescape').rstrip('\r\n')
-    except (OSError,subprocess.SubprocessError):
+        output = subprocess.check_output(
+            ['git','--no-pager','-c','core.fsmonitor=false','-c','color.ui=false',
+             '-C',str(root),*args], env=env, stdin=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL, timeout=90 if 'cherry' in args else 30)
+        return output.decode('utf-8','surrogateescape').rstrip('\r\n')
+    except (OSError,subprocess.SubprocessError,ValueError):
         return None
 
 
-def repository(root, expected="main", ref=None):
-    """Only local tracking information. No implicit GitHub freshness."""
-    if root is None:
-        return {'status': 'UNKNOWN', 'path': None, 'live_remote': False}
-    root=Path(root)
-    out={"path":str(root),"status":"UNKNOWN","target":ref or "origin/"+expected,"live_remote":False}
+def _root_reason(root):
     if not root.is_dir():
-        return dict(out,status="MISSING")
-    top=git(root,'rev-parse','--show-toplevel')
-    if not top or Path(top).resolve()!=root.resolve():
-        return out
-    head=git(root,'rev-parse','--verify','HEAD')
-    branch=git(root,'branch','--show-current')
-    dirty=git(root,'status','--porcelain=v1','--untracked-files=normal')
-    target=git(root,'rev-parse','--verify',out['target']+'^{commit}')
+        return 'DIRECTORY_MISSING'
+    top = git(root,'rev-parse','--show-toplevel')
+    if not top:
+        return 'GIT_TOPLEVEL_UNAVAILABLE'
+    try:
+        if not root.samefile(_local_path(top)):
+            return 'NOT_REPOSITORY_ROOT'
+    except OSError:
+        return 'GIT_TOPLEVEL_INACCESSIBLE'
+    return None
+
+
+def repository(root, expected="main", ref=None):
+    """Compare local objects only. A tracking ref can lag behind the remote."""
+    out = dict(path=None, status='UNKNOWN', live_remote=False,
+               target=ref or 'origin/'+expected, remote_freshness='UNKNOWN',
+               target_source='local_revision' if ref else 'local_tracking_ref',
+               target_ref=ref or 'refs/remotes/origin/'+expected)
+    if not root:
+        return dict(out, reason='PROJECT_UNRESOLVED')
+    root = _local_path(root)
+    out['path'] = str(root)
+    problem = _root_reason(root)
+    if problem:
+        return dict(out, status='MISSING' if problem=='DIRECTORY_MISSING' else 'UNKNOWN',
+                    reason=problem)
+    head = git(root,'rev-parse','--verify','HEAD')
+    branch = git(root,'branch','--show-current')
+    dirty = git(root,'status','--porcelain=v1','--untracked-files=normal')
+    target = git(root,'rev-parse','--verify','--end-of-options',out['target_ref']+'^{commit}')
     out.update(head=head,branch=branch,target_revision=target,dirty=None if dirty is None else bool(dirty))
     if dirty:
         return dict(out,status='DIRTY')
     if not head or not target or dirty is None or branch is None:
-        return out
+        return dict(out,reason='LOCAL_TARGET_UNAVAILABLE' if not target else 'GIT_STATE_UNAVAILABLE')
     if head==target:
-        return dict(out,status='CURRENT' if branch==expected else 'UNKNOWN')
-    if git(root,'rev-parse','--is-shallow-repository')!='false':
-        return out
-    base=git(root,'merge-base',head,target)
-    if base:
-        out.update(status='AHEAD' if base==target else 'BEHIND' if base==head else 'DIVERGED')
-    return out
+        return dict(out,status='CURRENT') if branch==expected else dict(out,reason='BRANCH_MISMATCH')
+    shallow = git(root,'rev-parse','--is-shallow-repository')
+    if shallow!='false':
+        return dict(out, reason='SHALLOW_HISTORY' if shallow=='true' else 'GIT_DEPTH_UNKNOWN')
+    base = git(root,'merge-base',head,target)
+    if not base:
+        return dict(out,reason='NO_LOCAL_MERGE_BASE')
+    return dict(out,status='AHEAD' if base==target else 'BEHIND' if base==head else 'DIVERGED')
 
 
 def projects():
     """Never infer a user's home, drive, owner or review branch in source."""
     raw = os.environ.get('HALVETH_PROJECTS')
     lab = os.environ.get('HALVETH_LAB_PATH')
-    base = Path(raw) if raw else None
-    if (base and not base.is_absolute()) or (lab and not Path(lab).is_absolute()):
+    base = _local_path(raw) if raw else None
+    if (base and not base.is_absolute()) or (lab and not _local_path(lab).is_absolute()):
         raise ValueError('Project paths must be absolute')
     if not lab and base:
         candidates = [p for p in (base/'GITHUB_RESEARCH').glob('*/halveth-forschungslabor')
                       if (p/'.git').exists()]
         if len(candidates) == 1:
             lab = candidates[0]
-    return (base/'HALVETH_ALBUM_CINEMA' if base else None, Path(lab) if lab else None)
+    return (base/'HALVETH_ALBUM_CINEMA' if base else None, _local_path(lab) if lab else None)
+
+
+def _patch_flags(root, main, tip):
+    # Request full IDs. Old Git versions or fixtures may still abbreviate:
+    # never join rows by an ambiguous prefix. The fallback emits full IDs.
+    width = len(main)
+    for method, args, pattern in (
+        ('git_cherry', ('cherry', '--abbrev='+str(width), main, tip), r'([+-])\s+([0-9a-f]+)'),
+        ('rev_list_cherry_mark', ('rev-list', '--no-abbrev-commit', '--cherry-mark',
+          '--right-only', '--no-merges', main+'...'+tip), r'([+=])([0-9a-f]+)')):
+        text = git(root, *args)
+        if text is None:
+            continue
+        flags = {}
+        for line in text.splitlines():
+            match = re.fullmatch(pattern, line.strip())
+            if not match or len(match[2]) != width or match[2] in flags:
+                break
+            flags[match[2]] = '+' if match[1]=='+' else '-'
+        else:
+            return flags, method
+    return None, None
 
 
 def history(root):
-    """Compare two local tips by patch and tree, without fetching or merging."""
-    branch = os.environ.get('HALVETH_REVIEW_BRANCH')
-    out = {'state':'UNKNOWN', 'branch':branch, 'main':None, 'merge_performed':False,
-           'semantics':'REVIEW_REQUIRED', 'live_remote':False}
-    if not root or not branch or branch == 'main':
-        return out
-    top = git(root, 'rev-parse', '--show-toplevel')
+    """Read two fixed local tips. No upstream lookup and no merge decision."""
+    branch = (os.environ.get('HALVETH_REVIEW_BRANCH') or '').strip().removeprefix('refs/heads/')
+    out = dict(state='UNKNOWN', branch=branch or None, main=None, merge_performed=False,
+               semantics='REVIEW_REQUIRED', live_remote=False, main_source='refs/heads/main',
+               remote_freshness='UNKNOWN')
+    if not root:
+        return dict(out, reason='PROJECT_UNRESOLVED')
+    if not branch:
+        return dict(out, reason='REVIEW_BRANCH_UNSET')
+    if branch=='main':
+        return dict(out, reason='REVIEW_BRANCH_IS_MAIN')
+    root = _local_path(root)
+    problem = _root_reason(root)
+    if problem:
+        return dict(out, reason=problem)
     ref = 'refs/heads/' + branch
-    if (not top or Path(top).resolve() != Path(root).resolve()
-            or git(root, 'check-ref-format', ref) != ''
-            or git(root, 'rev-parse', '--is-shallow-repository') != 'false'):
-        return out
+    if git(root, 'check-ref-format', ref) != '':
+        return dict(out, reason='INVALID_REVIEW_REF')
     main = git(root, 'rev-parse', '--verify', 'refs/heads/main^{commit}')
     tip = git(root, 'rev-parse', '--verify', ref+'^{commit}')
     out.update(main=main, tip=tip)
-    if not main or not tip or not git(root, 'merge-base', main, tip):
-        return out
-    result = git(root, 'cherry', main, tip)
-    commits = git(root, 'rev-list', '--first-parent', '--max-count=2', main+'..'+tip)
-    if result is None or commits is None:
-        return out
-    flags = {s[2:]:s[0] for s in result.splitlines() if s[:2] in ('+ ', '- ')}
+    if not main or not tip:
+        return dict(out, reason='LOCAL_MAIN_UNAVAILABLE' if not main else 'REVIEW_REF_UNAVAILABLE')
+    shallow = git(root, 'rev-parse', '--is-shallow-repository')
+    if shallow != 'false':
+        return dict(out, reason='SHALLOW_HISTORY' if shallow=='true' else 'GIT_DEPTH_UNKNOWN')
+    if not git(root, 'merge-base', main, tip):
+        return dict(out, reason='NO_LOCAL_MERGE_BASE')
+    flags, out['patch_method'] = _patch_flags(root, main, tip)
+    if flags is None:
+        return dict(out, reason='PATCH_COMPARISON_UNAVAILABLE')
+    # git cherry omits merge commits. Match that contract in the tree comparison.
+    commits = git(root, 'rev-list', '--no-abbrev-commit', '--first-parent', '--no-merges',
+                  '--max-count=2', main+'..'+tip)
+    if commits is None:
+        return dict(out, reason='REV_LIST_FAILED')
     findings = []
     for commit in reversed(commits.splitlines()):
-        # NUL-delimited names preserve whitespace, renames, and unusual paths.
+        if commit not in flags:
+            return dict(out, reason='PATCH_ID_JOIN_FAILED')
         changed = git(root, 'diff-tree', '--root', '--no-commit-id', '--no-renames',
                       '--name-only', '-r', '-z', commit)
-        if changed is None or commit not in flags:
-            return out
+        if changed is None:
+            return dict(out, reason='DIFF_TREE_FAILED')
         checks = {}
         for name in filter(None, changed.split('\0')):
             versions = []
             for revision in (commit, main):
                 entry = git(root, '--literal-pathspecs', 'ls-tree', '-z', revision, '--', name)
                 if entry is None:
-                    return out
+                    return dict(out, reason='LS_TREE_FAILED')
                 versions.append(entry.partition('\t')[0])
             old, current = versions
             checks[name] = ('DELETED_BOTH' if not old and not current else
@@ -155,9 +224,9 @@ def history(root):
         findings.append(dict(commit=commit, patch=flags[commit], files=checks))
     if (git(root,'rev-parse','--verify',ref) != tip
             or git(root,'rev-parse','--verify','refs/heads/main') != main):
-        return dict(out, reason='local refs changed')
+        return dict(out, reason='LOCAL_REFS_CHANGED')
     return dict(out, state='COMPARED', experiments=findings, cherry_count=len(flags),
-                scope='up to two first-parent commits unique to the local review branch')
+                scope='up to two first-parent non-merge commits unique to the local review branch')
 
 
 def literal(groups):
@@ -233,6 +302,24 @@ def extension():
     return result
 
 
+def extension_reference(baseline):
+    """Keep the original dispatcher's enrollment immutable across side-by-side upgrades."""
+    manifest = HERE/'release.json'
+    if not manifest.is_file():
+        return baseline.get('extension')
+    expected = {}
+    for file in (manifest, HERE/'station'/'release.json'):
+        if not file.exists():
+            continue
+        data=json.loads(file.read_bytes())
+        for name,value in data['files'].items():
+            if name.endswith(('.py','.bash')):
+                if name in expected:
+                    raise ValueError('duplicate release path')
+                expected[name]=value
+    return expected
+
+
 def compare(raw, baseline):
     result={}
     if baseline.get('schema')!='halveth.bindings.v1':
@@ -280,6 +367,50 @@ def _grade(observed, expected):
     return 'PINNED_HISTORICAL' if observed == expected else 'DIVERGED'
 
 
+def _ai_file(path):
+    """Observe a prerequisite, without opening NOVA configuration or records."""
+    import stat
+    if path is None:
+        return 'UNRESOLVED'
+    try:
+        return 'PRESENT' if stat.S_ISREG(path.stat().st_mode) else 'NOT_FILE'
+    except (FileNotFoundError, NotADirectoryError):
+        return 'MISSING'
+    except OSError:
+        return 'INACCESSIBLE'
+
+
+def _review_requirements(cat, assignments, pin):
+    """Match the adapter's Nova.__init__ layout. Presence is not verification."""
+    paths = {v for k, v in assignments if k == 'HALVETH_NOVA_SOURCE'}
+    src = None
+    if len(paths) == 1 and known_path(next(iter(paths))):
+        src = expand(next(iter(paths)))
+    elif not paths and cat:
+        src = cat/'nova_seedspace'/'nova'
+    checks = {
+        'workspace_config': _ai_file(cat/'knowledge'/'.nova'/'config.json' if cat else None),
+        'launcher': _ai_file(src/'nova.py' if src else None),
+        'engine': _ai_file(src/'src'/'halveth_nova'/'engine.py' if src else None),
+        'review_pin': 'PRESENT' if pin else 'UNRESOLVED',
+    }
+    return dict(checks=checks, source_path=str(src) if src else None,
+                workspace_path=str(cat/'knowledge') if cat else None,
+                scope='prerequisites only', readback_command='halveth ai review-status')
+
+
+def _ai_status_line(p):
+    head = f"AI {p['profile']} {p['status']}"
+    if p.get('profile') != 'review':
+        return head + ' | Katalog ' + (p.get('catalog_digest') or p.get('catalog_file', 'UNKNOWN'))
+    probe = p['review_requirements']
+    checks = probe['checks']
+    return (head + f" | Adapter {p['adapter_status']} | NOVA-Konfiguration {checks['workspace_config']}"
+            f" | Launcher {checks['launcher']} | Engine {checks['engine']}"
+            f" | Review-Pin {checks['review_pin']} | Objekt ungeprüft"
+            f" | Rücklesen mit {probe['readback_command']}")
+
+
 def profile(source, action):
     """Report separate adapter, catalog and operator review evidence domains."""
     if action not in ('qwen', 'review-status', 'frage', 'vorschlag', 'matheurteil'):
@@ -300,22 +431,29 @@ def profile(source, action):
     proposal = action in ('vorschlag', 'matheurteil')
     # Research is the default assignment in the qwen branch. Review-status
     # overrides it. Each other review invocation has its own inline arguments.
-    catalogs = [v for k,v in pairs if k == 'HALVETH_NOVA_CATALOG']
+    inline = ('HALVETH_PROPOSAL_ADAPTER=', '$hv_review_adapter')
     selected = None
     if action in ('qwen','review-status'):
+        # A missing override must never be filled by the next inline command.
+        lines = [line for line in body.splitlines() if not any(t in line for t in inline)]
+        scope = '\n'.join(lines)
+        bindings = [(m[1], literal(m.groups()[1:])) for m in ASSIGN.finditer(scope)]
+        catalogs = [v for k,v in bindings if k == 'HALVETH_NOVA_CATALOG']
         index = int(review)
-        if len(catalogs) > index:
+        if len(catalogs) > index and (not review or len(catalogs) == 2):
             selected = catalogs[index]
     else:
-        marker = 'HALVETH_PROPOSAL_ADAPTER=' if proposal else '$hv_review_adapter'
-        matches = [literal(m.groups()[1:]) for line in body.splitlines() if marker in line
-                   for m in ASSIGN.finditer(line) if m[1]=='HALVETH_NOVA_CATALOG']
+        marker = inline[0] if proposal else inline[1]
+        scope = '\n'.join(line for line in body.splitlines() if marker in line)
+        bindings = [(m[1], literal(m.groups()[1:])) for m in ASSIGN.finditer(scope)]
+        matches = [v for k,v in bindings if k == 'HALVETH_NOVA_CATALOG']
         if len(matches) == 1:
             selected = matches[0]
     cat = expand(selected) if known_path(selected) else None
-    cat_digest = measure(cat/'komponenten/catalog.json').get('sha256') if cat else None
+    catalog_file = cat/'komponenten/catalog.json' if cat else None
+    cat_digest = measure(catalog_file).get('sha256') if catalog_file else None
     catalog_pin = None if review else _pin(body,'HALVETH_RESEARCH_CATALOG_SHA256')
-    catalog_status = _grade(cat_digest, catalog_pin)
+    catalog_status = 'NOT_REQUIRED' if review else _grade(cat_digest, catalog_pin)
     adapter = path('HALVETH_PROPOSAL_ADAPTER' if proposal else
                    'hv_review_adapter' if action == 'frage' else 'module')
     observed = measure(adapter).get('sha256') if adapter else None
@@ -339,17 +477,27 @@ def profile(source, action):
         adapter_status = 'UNKNOWN'
     # Review pins authenticate an accepted NOVA object, never catalog.json.
     # This static inventory deliberately does not launch NOVA or read its records.
-    statuses = [catalog_status, adapter_status]
+    bound_pin = _pin(scope, 'HALVETH_REVIEW_SHA256') if review else None
+    pin_hint = bound_pin
+    if review and action != 'review-status' and not bound_pin:
+        # Legacy inline routes may have only the dispatcher's common hint.
+        # This is not evidence that the route actually passes it to NOVA.
+        pin_hint = _pin(body, 'HALVETH_REVIEW_SHA256')
+    requirements = _review_requirements(cat, bindings, bound_pin) if review else None
+    # Even all prerequisites present cannot prove an active source, its tag,
+    # operator approval, schema, or a successful NOVA verify + accepted_review.
+    statuses = ['UNKNOWN' if review else catalog_status, adapter_status]
     if proposal:
         statuses.append(entry_status)
     status = next((s for s in ('DIVERGED', 'UNKNOWN') if s in statuses), 'PINNED_HISTORICAL')
     return dict(action=action, profile='review' if review else 'research',
                 catalog_path=str(cat) if cat else None, catalog_digest=cat_digest,
+                catalog_file=_ai_file(catalog_file), review_requirements=requirements,
                 digest_scope='komponenten/catalog.json', expected_digest=catalog_pin,
                 catalog_status=catalog_status, adapter_sha256=observed, adapter_pin=guard or pin,
                 adapter_status=adapter_status, proposal_entry_status=entry_status,
                 source_revision=git(cat,'rev-parse','HEAD') if cat else None,
-                review_pin=_pin(body,'HALVETH_REVIEW_SHA256') if review else None,
+                review_pin=pin_hint,
                 review_status='NOT_TESTED' if review else None, live_research=False,
                 purpose='historical review' if review else 'pinned research', status=status)
 
@@ -382,7 +530,7 @@ def receipt(kind):
 
 def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument('mode',choices=['init','status','pruefen','studio','ai','sichern','szene','historie'])
+    parser.add_argument('mode',choices=['init','status','pruefen','studio','ai','sichern','szene','historie','review-check'])
     parser.add_argument('action',nargs='?',default='')
     args=parser.parse_args()
     film, lab = projects()
@@ -405,22 +553,26 @@ def main():
         outcome = 0 if result['state'] == 'COMPARED' else 2
         archive = os.environ.get('HALVETH_HISTORY_ARCHIVE')
         if archive and lab and result.get('tip'):
-            tip = os.environ.get('HALVETH_HISTORY_TIP') or result['tip']
+            tip = (os.environ.get('HALVETH_HISTORY_TIP') or result['tip']).strip()
             cmd = [sys.executable, '-I', '-B', str(HERE/'history_check.py'),
-                   '--archive', archive, '--repo', str(lab), '--tip', tip]
-            probe = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, timeout=100)
-            if probe.returncode in (0,1,2) and probe.stdout:
-                check=json.loads(probe.stdout)
-                result['archive'] = check
-                result['archive_tip'] = tip
-                if probe.returncode:
-                    outcome=probe.returncode
-                print('Nachhall-ZIP',check['status'],'| Funktionsgleichheit ungeprüft')
-            else:
-                outcome=2
+                   '--archive', str(_local_path(archive)), '--repo', str(lab), '--tip', tip]
+            try:
+                probe = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, timeout=100)
+                check = json.loads(probe.stdout)
+                if (not isinstance(check, dict) or probe.returncode not in (0,1,2)
+                        or check.get('status') != ('MATCH','MISMATCH','INCOMPLETE')[probe.returncode]):
+                    raise ValueError('invalid archive result')
+            except subprocess.TimeoutExpired:
+                check = dict(status='INCOMPLETE', reason='ARCHIVE_CHECK_TIMEOUT')
+            except (OSError, ValueError, subprocess.SubprocessError):
+                check = dict(status='INCOMPLETE', reason='ARCHIVE_CHECK_FAILED')
+            result['archive'] = check
+            result['archive_tip'] = tip
+            outcome = max(outcome, {'MATCH':0, 'MISMATCH':1, 'INCOMPLETE':2}[check['status']])
+            print('Nachhall-ZIP',check['status'],check.get('reason',''),'| Funktionsgleichheit ungeprüft')
         output=receipt('history')/'comparison.json'
         write(output,result)
-        print('Lokaler Patchvergleich',result['state'],'| kein Merge')
+        print('Lokaler Patchvergleich',result['state'],result.get('reason', ''),'| lokales main, kein Merge')
         for entry in result.get('experiments', []):
             print(entry['commit'][:10], entry['patch'], entry['files'])
         print('Beleg',output)
@@ -446,8 +598,20 @@ def main():
     manifest=json.loads(data)
     views=compare(raw,manifest)
     active = extension()
-    bundle_state = 'DIVERGED' if active != manifest.get('extension') else (
+    bundle_state = 'DIVERGED' if active != extension_reference(manifest) else (
         'UNKNOWN' if not active or not all(active.values()) else 'PINNED_HISTORICAL')
+    if args.mode=='review-check':
+        check=profile(source,'review-status')
+        prerequisites=check.get('review_requirements',{}).get('checks',{})
+        states=(views['ai']['status'],bundle_state,check.get('adapter_status'))
+        if 'DIVERGED' in states:
+            print('Review übersprungen. Die lokale Bindung weicht ab.')
+            return 1
+        if (set(states)!={'PINNED_HISTORICAL'} or not prerequisites
+                or set(prerequisites.values())!={'PRESENT'}):
+            print('Review offen. Voraussetzungen mit halveth status --bindings prüfen.')
+            return 2
+        return 0
     info={'schema':'halveth.runtime.v1','observed':now(),'routes':views,'bindings_sha256':sha(data),
           'extension':{'files':active, 'status':bundle_state},
           'profiles':[profile(source,x) for x in ('qwen','review-status','frage','vorschlag','matheurteil')],'studio':studio(raw),
@@ -455,14 +619,16 @@ def main():
           'history':history(lab),'scope':'local only; no fetch, no live publication or account checks'}
     output=receipt('runtime')/'audit.json'
     write(output,info)
-    print('HALVETH-Erweiterung',bundle_state,'| Vergleich mit lokaler Erstbeobachtung')
+    print('HALVETH-Erweiterung',bundle_state,
+          '| lokales Installationsmanifest' if (HERE/'release.json').is_file() else '| lokale Erstbeobachtung')
     for k,d in views.items():
-        if d.get('branch',k)==k:
+        if d.get('branch',k)==k and (args.action!='kurz' or d['status']!='PINNED_HISTORICAL'):
             print(f"{k:16} {d['status']:18} {d.get('binding',d.get('reason',''))}")
     for k,d in info['repositories'].items():
-        print(k,d['status'],d.get('head',''),'(lokaler Vergleich)')
+        print(k,d['status'],d.get('head',''),d.get('reason',''),
+              '(lokaler Vergleich mit', d['target_ref'] + ', Remote-Stand ungeprüft)')
     for p in info['profiles'][:2]:
-        print('AI',p['profile'],p['status'],'| Katalog',p.get('catalog_digest') or 'UNKNOWN')
+        print(_ai_status_line(p))
     print('Publisher-Dateien',sum('sha256' in x for x in info['publishers'].values()),'von',len(PUBLISH),'| Zugang ungeprüft')
     print('Beleg',output)
     statuses = {v['status'] for v in list(views.values())+info['profiles']+list(info['repositories'].values())}
