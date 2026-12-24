@@ -81,7 +81,7 @@ class SetupContract(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d)
             home=root/"user"
-            folder=home/".local/share/halveth/betrieb-20261224-r2"
+            folder=home/".local/share/halveth/betrieb-20261224-r3"
             folder.mkdir(parents=True)
             link=root/"alias home"
             link.symlink_to(home, target_is_directory=True)
