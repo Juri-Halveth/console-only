@@ -119,7 +119,7 @@ def run(source, remote=False):
             repo = rt.repository(root)
             state = repo["status"]
             line({"CURRENT": 0, "DIVERGED": 1}.get(state, 2), f"{title} lokal {state} · Tracking-Ref",
-                 "halveth vier-filme sichten" if title=="Album" and state=="DIRTY" else "halveth status --bindings")
+                 "Album-Änderungen mit dem letzten Sichtungsbeleg vergleichen (halveth vier-filme sichten)" if title=="Album" and state=="DIRTY" else "halveth status --bindings")
         if remote:
             head, live = repo.get("head"), online()
             line(0 if head and head == live else 2,

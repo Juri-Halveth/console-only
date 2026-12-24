@@ -49,12 +49,23 @@ Den Gerätezustand melden `halveth quantus geraet status pc` und
 Bei der Pause muss der Quantus-Einstieg zur lokalen Vergleichsbasis passen.
 HALVETH fordert über den vorhandenen Controller für PC und Pi jeweils
 `miner aus` an. Es prüft nach erfolgreichem Stopp die Gerätezeile
-`pc | Node … | Miner Aus` bzw. `pi | Node … | Miner Aus`. Eine abweichende
+`pc | Node … | Miner Aus` bzw. `pi | Node … | Miner Aus`. Auch der genaue Zusatz ` · Worker pausiert` wird erkannt. Andere
 Ausgabe bleibt offen. Der Controller kann für den Pi nach dem lokalen
 SSH-Schlüssel fragen. Keine Abfrage bei Start einer neuen Shell.
 HALVETH fordert weder einen Node-Stopp noch einen automatischen Miner-Start an.
 Bei einem Teilerfolg kann ein Miner bereits ausgeschaltet sein. Die Prüfung
 ist eine Momentaufnahme. Es gibt keine Überwachung während des Auftrags.
+
+`halveth arbeit pruefen` liest beide Gerätestatus ohne Schaltung.
+`halveth arbeit verbinden` prüft zuerst die Sitzung der vorhandenen
+Quantus-Steuerung. Nur falls die Statusprüfung fehlschlägt, wird einmal
+`halveth quantus konsole` angefordert. Falls nötig dort lokal anmelden.
+Es folgen höchstens 45 Statusprüfungen in Abständen von zwei Sekunden.
+Anschließend werden beide Stopps angefordert und geprüft. Ein Fehler
+bleibt sichtbar. Die Konsole für weitere Arbeiten geöffnet lassen.
+Ein normales `halveth arbeit pause` öffnet selbst kein Anmeldefenster.
+Das separate SSH-Audit nutzt einen anderen Client. Der Webtest braucht
+keine Anmeldung am Pi und keine Zugangsdaten des Publishers.
 
 Mit dieser Einstellung greift die Pause bei den folgenden Aufrufen.
 

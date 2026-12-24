@@ -49,37 +49,71 @@ _halveth_original() {
     builtin eval "$hv_code"
 }
 
-_halveth_mining_pause() {
-    local device line failed=0
-    _halveth_audit_check arbeitscheck || return $?
-    for device in pc pi; do
-        if ! halveth quantus miner aus "$device"; then
-            printf 'OFFEN %s · Miner-Stopp fehlgeschlagen.\n' "$device" >&2
-            failed=1
-            continue
+_halveth_pi_session() {
+    # Use the controller's existing session. Only an explicit request may
+    # open its native login window. Never relay input to that window.
+    local hv_attempt
+    if halveth quantus sitzung status </dev/null >/dev/null 2>&1; then
+        echo 'Pi-Sitzung bereits offen.' >&2
+        return 0
+    fi
+    echo 'Pi-Konsole wird einmal geöffnet. Falls nötig dort lokal anmelden.' >&2
+    halveth quantus konsole || return 2
+    for ((hv_attempt=0; hv_attempt<45; hv_attempt++)); do
+        if halveth quantus sitzung status </dev/null >/dev/null 2>&1; then
+            echo 'Pi-Sitzung verbunden.' >&2
+            return 0
         fi
-        if ! line=$(halveth quantus geraet status "$device"); then
-            printf 'OFFEN %s · Geräteabfrage fehlgeschlagen.\n' "$device" >&2
-            failed=1
-            continue
-        fi
-        line=${line%$'\r'}
-        printf '%s\n' "$line" >&2
-        # A missing process, zero hashrate or an older receipt cannot replace
-        # the controller's explicit off state for the requested device.
-        if [[ $line =~ ^(pc|pi)[[:blank:]]+\|[[:blank:]]+Node[[:blank:]]+[^|]+[|][[:blank:]]+Miner[[:blank:]]+Aus[[:blank:]]*$ &&
-              ${BASH_REMATCH[1]} == "$device" && $line != *$'\n'* && $line != *$'\r'* ]]; then
-            continue
-        fi
-        printf 'OFFEN %s · „Miner Aus“ nicht eindeutig bestätigt.\n' "$device" >&2
-        failed=1
+        sleep 2 || return 2
     done
-    if (( failed )); then
-        echo 'Arbeitslast nicht gestartet. Beide Miner müssen Aus melden.' >&2
+    echo 'OFFEN Pi-Sitzung nicht bestätigt. Nach Anmeldung: halveth arbeit pause' >&2
+    return 2
+}
+
+_halveth_miner_off() {
+    local hv_line
+    if ! hv_line=$(halveth quantus geraet status "$1" </dev/null); then
+        printf 'OFFEN %s · Geräteabfrage fehlgeschlagen.\n' "$1" >&2
+        return 2
+    fi
+    hv_line=${hv_line%$'\r'}
+    printf '%s\n' "$hv_line" >&2
+    # Whitelist the observed suffix only. Extra state fields must not pass.
+    if [[ $hv_line != *$'\n'* && $hv_line != *$'\r'* &&
+          $hv_line =~ ^(pc|pi)[[:blank:]]+\|[[:blank:]]+Node[[:blank:]]+[^|]+[|][[:blank:]]+Miner[[:blank:]]+Aus([[:blank:]]+·[[:blank:]]+Worker[[:blank:]]+pausiert)?[[:blank:]]*$ &&
+          ${BASH_REMATCH[1]} == "$1" ]]; then
+        return 0
+    fi
+    printf 'OFFEN %s · „Miner Aus“ nicht eindeutig bestätigt.\n' "$1" >&2
+    return 2
+}
+
+_halveth_mining_pause() {
+    local hv_device hv_failed=0 hv_mode=${1-pause}
+    _halveth_audit_check arbeitscheck || return $?
+    if [[ $hv_mode == verbinden ]]; then
+        _halveth_pi_session || hv_failed=1
+        # The controller may have changed during interactive login.
+        _halveth_audit_check arbeitscheck || return $?
+    fi
+    for hv_device in pc pi; do
+        if [[ $hv_mode != pruefen ]] && ! halveth quantus miner aus "$hv_device" </dev/null; then
+            printf 'OFFEN %s · Miner-Stopp fehlgeschlagen.\n' "$hv_device" >&2
+            if [[ $hv_device == pi && $hv_mode == pause ]]; then
+                echo 'Bei fehlender Pi-Sitzung einmal: halveth arbeit verbinden' >&2
+            fi
+            hv_failed=1
+            continue
+        fi
+        _halveth_miner_off "$hv_device" || hv_failed=1
+    done
+    if (( hv_failed )); then
+        echo 'OFFEN Beide Miner müssen Aus melden. Keine Freigabe für Lastbefehle.' >&2
         return 2
     fi
     echo 'PC und Pi melden Miner Aus. Kein automatischer Neustart.' >&2
 }
+
 _halveth_load_job() {
     case ${1-} in
         pruefen) [[ $# == 1 ]] ;;
@@ -171,8 +205,8 @@ _halveth_audit_route() {
     fi
     case ${1-} in
         arbeit)
-            if [[ $# == 2 && $2 == pause ]]; then
-                _halveth_mining_pause
+            if [[ $# == 2 && ( $2 == pause || $2 == verbinden || $2 == pruefen ) ]]; then
+                _halveth_mining_pause "$2"
             elif [[ $# == 2 && $2 == status ]]; then
                 if [[ -f $_halveth_audit_dir/arbeit.aktiv ]]; then
                     echo 'Miner-Pause für hinterlegte Lastbefehle aktiviert. Gerätezustand ungeprüft.'
@@ -184,7 +218,7 @@ _halveth_audit_route() {
                 _halveth_mining_pause >&2 || return $?
                 ( "$@" )
             else
-                echo 'halveth arbeit pause | status | -- PROGRAMM [ARGUMENTE]' >&2
+                echo 'halveth arbeit pause | verbinden | pruefen | status | -- PROGRAMM [ARGUMENTE]' >&2
                 return 2
             fi ;;
         status|pruefen)
@@ -230,7 +264,7 @@ _halveth_audit_route() {
             printf '%s\n' '  bereit [--online] [--review]' '  labor aktualisieren (nur Fast-Forward, schreibt lokales main)' \
                 '  status --bindings | status --historie | pruefen --bindings' \
                 '  quantus audit --web|--full [--interactive] [--json] | quantus audit --miner-datei [DATEI]' \
-                '  arbeit pause | status | -- PROGRAMM [ARGUMENTE]' '  vier-filme sichern | vier-filme sichten | studio --quelle | studio --receipt-demo | studio --benchmark' ;;
+                '  arbeit pause | verbinden | pruefen | status | -- PROGRAMM [ARGUMENTE]' '  vier-filme sichern | vier-filme sichten | studio --quelle | studio --receipt-demo | studio --benchmark' ;;
     esac
 }
 # Reconstruct a missing CR only when this one change recovers the complete
