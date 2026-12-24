@@ -19,7 +19,7 @@ previous = (prior,prior+"-r2",prior+"-r3")
 rel = prior+"-r4"
 dest = home / rel
 os.umask(0o077)
-console = ("console-only", "6c413e531e2ccad21c059b137d4a90d2c99b754c")
+console = ("console-only", "80973e562d65f309aff2735aca1f5c4ff27a199e")
 lab = ("halveth-forschungslabor", "6d1214d73ffee4abf21056075e0ea141045f038f")
 public = {
     console: {"tools/halveth/"+n:n for n in (
@@ -39,10 +39,10 @@ pins = {'BETRIEB.md': '4ef48893a6be1cb7b4760d677d331389fc8dcb3386632c05ab461425e
  'history_check.py': 'b5114c33224619bb4b0a9914ba64918f459100f99d8ab05f1267065b79c5df78',
  'lab_update.py': '5e65ddf48f93ed01ea21061358f02528afc6038bc51ef75f6c22051c8d3dcb39',
  'miner_file.py': 'ba1a0091cb4663e72b3ad47c8f3cb885b60578e403623581eca1b803c9cc32c5',
- 'ready.py': '1a60317de21bb4fcc32d5de6f0d129c5d30bd46c40cc269d536eae36f5bf8722',
+ 'ready.py': '9ae2dfd49ddff6da602fcaa0b4584d47a64835443b463fb1632b8f92342981a4',
  'review_readback.py': '461dd66bd18b595e80240dc1be005fe257f27b1b23dbdeec29ad5daaba90c01f',
  'runtime.bash': '5d79e99322fc10dafa87c185761b19523ce4e2bc87c933a2b5af3e493d591efc',
- 'runtime.py': '44749fb3b9c218c7d2a8f8e1dcebe81dce9da6e3bdfdff319996ab51a06b8382',
+ 'runtime.py': '22fab86289b7b815944a8487f8ef59ff479b10f41089632d21a0d2a33e078d57',
  'scene.py': 'e94dafcc12b8690581c1f18aea7c20876d4c287dada893a17c1931cb88fe6873',
  'scene_benchmark.py': '74b3d55b2534a6105b89c60cc2d8b0b1d11a64371c210d3415544f4fc29f203b'}
 private = ["station/"+name for name in (
