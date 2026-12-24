@@ -1,5 +1,7 @@
 # HALVETH lokal: Schritt für Schritt ohne ChatGPT im laufenden Betrieb
 
+**Betriebsprüfung der vorhandenen Bash-Funktion** · [Bindungen, Station, Sicherung und Rückweg](BETRIEB.md)
+
 **Stand: 10. Dezember 2026.** Dieser Ablauf benutzt deine vorhandene Bash,
 Python, Git, Garden, Ollama/Qwen und NOVA. ChatGPT und eine Cloud-LLM-API sind
 keine Laufzeitabhängigkeiten. GitHub wird für ausdrücklich aufgerufene
