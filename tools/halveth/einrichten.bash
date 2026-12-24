@@ -18,7 +18,7 @@ prior = ".local/share/halveth/betrieb-20261224"
 rel = prior+"-r2"
 dest = home / rel
 os.umask(0o077)
-console = ("console-only", "ad4c9d2eac9626533959a661039a40449c698fd9")
+console = ("console-only", "b956d90001e38d0eb17811549adb51a20df55777")
 lab = ("halveth-forschungslabor", "a6c07b7c6713b321a53d1f6a688228ebc5f4c334")
 public = {
     console: {"tools/halveth/"+n:n for n in (
@@ -36,11 +36,11 @@ pins = {'BETRIEB.md': 'd1ac9ca193e8ecdc98d1a34b93085f1da11ca0a9b4475ea7980478d93
  'fegefeuer/fegefeuer_core.py': 'bacd152c7e98b70901a241d3ef712d897ee4a3c84e2dcfbc2369aaf5b03b07eb',
  'fegefeuer/occurrences.py': 'a64b6e1b742e07d81506f27c4f5ddfb489e6e5d703158246ff8fb9a0e30170cd',
  'history_check.py': 'b5114c33224619bb4b0a9914ba64918f459100f99d8ab05f1267065b79c5df78',
- 'lab_update.py': 'fb0c3744e468d78d916a962916539b0442fb72e4e06af5a70f6aa94154d031b1',
- 'ready.py': '114bbd9f1a4bdde229a2c9e24756d6713cc2eda330a39844dc1663217f7f3ffb',
+ 'lab_update.py': '68310f2aef4fb8cd6ad6e8cfb74683f3caf227e4a1b79f44264951b885997fb9',
+ 'ready.py': '7271911af9927dcb894359df423ee0803f305ecb59feeb5075007360f0af67f3',
  'review_readback.py': '461dd66bd18b595e80240dc1be005fe257f27b1b23dbdeec29ad5daaba90c01f',
  'runtime.bash': '4596f787e225fbebfbd7ff566a31dcd1df5a66ba1dd52f8da6fec8531eedb63a',
- 'runtime.py': 'cd4d76f1f6e3ab72a4b3479428d6a81a0b7d8be608f64e844663b466d8879c61',
+ 'runtime.py': 'f0858ea20adf403a84cb0a3cd5b7da052d6380473f43d62e883449b33bf3a055',
  'scene.py': 'e94dafcc12b8690581c1f18aea7c20876d4c287dada893a17c1931cb88fe6873',
  'scene_benchmark.py': '500d192e8f5b80964fe44562dd0a791e4240f7feb3c88668c0a2194e04edc7d8'}
 private = ["station/"+name for name in (
@@ -119,7 +119,8 @@ def settings():
     # any user-supplied path are quoted as data.
     config={k:os.environ[k] for k in (
         "HALVETH_PROJECTS","HALVETH_LAB_PATH","HALVETH_REVIEW_BRANCH","HALVETH_LOCAL_STATE",
-        "HALVETH_HISTORY_ARCHIVE","HALVETH_HISTORY_TIP","HALVETH_STATION_RELEASE"
+        "HALVETH_HISTORY_ARCHIVE","HALVETH_HISTORY_TIP","HALVETH_STATION_RELEASE",
+        "HALVETH_STATION_PATH","HALVETH_FEGEFEUER"
     ) if os.environ.get(k)}
     roots=list(home.glob("LUCINETA-Kandidat-*/Station-0.1.2/releases/node-1.0.10_cli-2.3.0"))
     if len(roots)==1 and roots[0].is_dir():

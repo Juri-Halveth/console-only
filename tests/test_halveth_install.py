@@ -29,10 +29,14 @@ class SetupContract(unittest.TestCase):
     def test_persistent_state_selection(self):
         with tempfile.TemporaryDirectory() as d:
             target = Path(d)/"local user's state"
-            with patch.dict(os.environ, {"HALVETH_LOCAL_STATE":str(target)}, clear=True):
+            with patch.dict(os.environ, {"HALVETH_LOCAL_STATE":str(target),
+                                         "HALVETH_FEGEFEUER":str(target/"ledger"),
+                                         "HALVETH_STATION_PATH":str(target/"station")}, clear=True):
                 result = self.helpers(Path(d))["settings"]().decode()
             self.assertIn("HALVETH_LOCAL_STATE="+shlex.quote(str(target)),result)
             self.assertIn("export HALVETH_LOCAL_STATE",result)
+            self.assertIn("HALVETH_STATION_PATH="+shlex.quote(str(target/"station")),result)
+            self.assertIn("HALVETH_FEGEFEUER="+shlex.quote(str(target/"ledger")),result)
 
     def test_fallback_reads_exact_revision(self):
         commit = "b"*40
