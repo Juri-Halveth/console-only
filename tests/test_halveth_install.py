@@ -81,7 +81,7 @@ class SetupContract(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d)
             home=root/"user"
-            folder=home/".local/share/halveth/betrieb-20261224-r4"
+            folder=home/".local/share/halveth/betrieb-20261224-r5"
             folder.mkdir(parents=True)
             link=root/"alias home"
             link.symlink_to(home, target_is_directory=True)
@@ -140,3 +140,21 @@ _hvb_start --remove || exit 5
             with self.assertRaisesRegex(ValueError,"Lokale Änderung"):
                 ns["stage"]()
 
+
+    def test_inherit_pause_policy_without_login(self):
+        setup=ENTRY.read_text("utf-8").split("<<'PY'\n",1)[1].split("\nPY\n",1)[0]
+        with tempfile.TemporaryDirectory() as d:
+            base=Path(d)/".local/share/halveth"
+            old=base/"betrieb-20261224-r4/arbeit.aktiv"
+            new=base/"betrieb-20261224-r5/arbeit.aktiv"
+            old.parent.mkdir(parents=True)
+            old.write_bytes(b"pc pi\n")
+            with patch("sys.argv",["setup","install",d,"bash",""]), patch.object(subprocess,"run") as run:
+                exec(compile(setup,str(ENTRY),"exec"),{})
+                self.assertEqual(new.read_bytes(),old.read_bytes())
+                self.assertEqual(run.call_count,1)
+                self.assertIn("-n",run.call_args.args[0])
+                new.write_bytes(b"unknown")
+                with self.assertRaises(SystemExit):
+                    exec(compile(setup,str(ENTRY),"exec"),{})
+                self.assertEqual(new.read_bytes(),b"unknown")

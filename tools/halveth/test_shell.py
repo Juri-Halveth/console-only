@@ -243,6 +243,65 @@ class ShellTests(unittest.TestCase):
         self.assertEqual(self.calls(),["quantus","miner","aus","pc","quantus","geraet","status","pc",
                                       "quantus","miner","aus","pi","quantus","geraet","status","pi"])
 
+    def sessions(self):
+        return self.controls().replace("miner) [[", '''
+                sitzung) [[ $3 == status && -e connected ]] ;;
+                konsole) [[ ! -e refused ]] || return 1
+                         touch connected ;;
+                miner) [[''').replace("pc | Node An | Miner Aus",
+                                      "pc | Node An · aktuell · Block 645.172 | Miner Aus · Worker pausiert")
+
+    def test_native_pc_pause_and_session_reuse(self):
+        self.shell(r'''
+            halveth arbeit verbinden
+            halveth arbeit verbinden
+            halveth arbeit -- touch started
+            [[ -f started ]]
+        ''',prefix=self.sessions())
+        self.assertEqual(self.calls().count("konsole"),1)
+        self.assertEqual(self.calls().count("sitzung"),3)
+        self.assertEqual(self.calls().count("aus"),6)
+
+    def test_readback_never_switches_or_opens_console(self):
+        self.shell(r'''
+            pi=$'pi | Node An | Miner Aus\r'
+            halveth arbeit pruefen
+            for pi in 'pi | Node An | Miner Aus · Worker pausiert · Miner An' \
+                      'pi | Node An | Miner Aus · Fehler' \
+                      'pi | Node An | Miner Aus · Worker pausiertX'; do
+                rc=0
+                halveth arbeit pruefen || rc=$?
+                [[ $rc == 2 ]]
+            done
+        ''',prefix=self.sessions())
+        self.assertEqual(self.calls(),["quantus","geraet","status","pc",
+                                      "quantus","geraet","status","pi"]*4)
+
+    def test_session_failure_is_not_retried_or_hidden(self):
+        self.shell(r'''
+            touch refused
+            reject=pi
+            rc=0
+            halveth arbeit verbinden || rc=$?
+            [[ $rc == 2 ]]
+            rc=0
+            halveth arbeit -- touch started || rc=$?
+            [[ $rc == 2 && ! -f started ]]
+        ''',prefix=self.sessions())
+        self.assertEqual(self.calls().count("konsole"),1)
+        self.assertEqual(self.calls().count("sitzung"),1)
+
+    def test_session_wait_ends_without_another_login(self):
+        self.shell(r'''
+            sleep() { [[ $1 == 2 ]]; }
+            rc=0
+            halveth arbeit verbinden || rc=$?
+            [[ $rc == 2 ]]
+        ''',prefix=self.sessions().replace("touch connected",":"))
+        self.assertEqual(self.calls().count("konsole"),1)
+        self.assertEqual(self.calls().count("sitzung"),46)
+
+
     def test_wrong_device_unavailable_and_ambiguous_off_do_not_start(self):
         self.shell(r'''
             for pi in 'pc | Node An | Miner Aus' 'pi | Node An | Miner An' \
