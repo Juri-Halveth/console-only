@@ -23,6 +23,7 @@ class ReadyTests(unittest.TestCase):
         self.enterContext(patch.dict(os.environ, {}, clear=True))
         self.enterContext(patch.object(rt, "STATE", self.home))
         self.enterContext(patch.object(rt, "HERE", self.home))
+        self.enterContext(patch.object(rt, "album_repository", return_value={"status":"CURRENT", "head":"a"*40}))
         self.enterContext(patch.object(rt, "repository", return_value={"status":"CURRENT", "head":"a"*40}))
         self.enterContext(patch.object(ready, "tools", return_value=[]))
         self.opener = self.enterContext(patch.object(ready.urllib.request, "build_opener"))

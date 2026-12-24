@@ -15,11 +15,11 @@ action, home, bash, station = sys.argv[1:]
 home = Path(home).resolve(strict=True)
 base = home / ".local/share/halveth"
 prior = ".local/share/halveth/betrieb-20261224"
-previous = (prior,prior+"-r2",prior+"-r3",prior+"-r4")
-rel = prior+"-r5"
+previous = (prior,prior+"-r2",prior+"-r3",prior+"-r4",prior+"-r5")
+rel = prior+"-r6"
 dest = home / rel
 os.umask(0o077)
-console = ("console-only", "558af14ab6838121fd635a57e472c84e50a98df9")
+console = ("console-only", "13341207472ad14c7813e41f52324b6f26365015")
 lab = ("halveth-forschungslabor", "6d1214d73ffee4abf21056075e0ea141045f038f")
 public = {
     console: {"tools/halveth/"+n:n for n in (
@@ -39,10 +39,10 @@ pins = {'BETRIEB.md': '1a93f9afaca932f6da264e5b6bf72462e080da71c2838f603a1724cc8
  'history_check.py': 'b5114c33224619bb4b0a9914ba64918f459100f99d8ab05f1267065b79c5df78',
  'lab_update.py': '5e65ddf48f93ed01ea21061358f02528afc6038bc51ef75f6c22051c8d3dcb39',
  'miner_file.py': 'ba1a0091cb4663e72b3ad47c8f3cb885b60578e403623581eca1b803c9cc32c5',
- 'ready.py': 'b9918cfc56b6ca5b75885127e29ad5a09168f55b8d80ae36263ab109196f60d5',
+ 'ready.py': 'f5ea792faaa7c930a6d6551f1ed9fb966ce7401a9ab5ca97001cfa130ea36a9c',
  'review_readback.py': '461dd66bd18b595e80240dc1be005fe257f27b1b23dbdeec29ad5daaba90c01f',
  'runtime.bash': '3984cb7c63252b4825c9bc58f76cc563f1d3720ed97fca68d3a9a8b6b2f54f4e',
- 'runtime.py': '22fab86289b7b815944a8487f8ef59ff479b10f41089632d21a0d2a33e078d57',
+ 'runtime.py': '8061a79fc612f07bd4e9b8359768cc063347b9a4125385994e73a34471224056',
  'scene.py': 'e94dafcc12b8690581c1f18aea7c20876d4c287dada893a17c1931cb88fe6873',
  'scene_benchmark.py': '74b3d55b2534a6105b89c60cc2d8b0b1d11a64371c210d3415544f4fc29f203b'}
 private = ["station/"+name for name in (
@@ -120,7 +120,7 @@ def settings():
     # Keep local paths out of distributed sources. Shell metacharacters in
     # any user-supplied path are quoted as data.
     config={k:os.environ[k] for k in (
-        "HALVETH_PROJECTS","HALVETH_LAB_PATH","HALVETH_REVIEW_BRANCH","HALVETH_LOCAL_STATE",
+        "HALVETH_PROJECTS","HALVETH_ALBUM_BRANCH","HALVETH_LAB_PATH","HALVETH_REVIEW_BRANCH","HALVETH_LOCAL_STATE",
         "HALVETH_HISTORY_ARCHIVE","HALVETH_HISTORY_TIP","HALVETH_STATION_RELEASE",
         "HALVETH_STATION_PATH","HALVETH_FEGEFEUER"
     ) if os.environ.get(k)}
@@ -271,8 +271,10 @@ try:
         activate_work()
     elif action in ("install","remove"):
         if action=="install":
-            old=validate(home/previous[-1]/"arbeit.aktiv")
-            if old.exists():
+            for version in previous[-2:]:
+                old=validate(home/version/"arbeit.aktiv")
+                if not old.exists():
+                    continue
                 require(old.is_file() and old.read_bytes()==b"pc pi\n","Unbekannter bisheriger Arbeitsmodus")
                 activate_work()
         startup(action=="remove")
@@ -289,7 +291,7 @@ _hvb_rc() {
 _hvb_start() {
     local hv_station= hv_python= hv_bash="$BASH" hv_item hv_save= hv_full= hv_interactive= hv_remove= rc=0
     local hv_prior="$HOME/.local/share/halveth/betrieb-20261224"
-    local hv_dir="$hv_prior-r5" hv_console= hv_work= hv_review_album= hv_previous= hv_ready= hv_lab= hv_file=
+    local hv_dir="$hv_prior-r6" hv_console= hv_work= hv_review_album= hv_previous= hv_ready= hv_lab= hv_file=
     local -a hv_opts=()
     for hv_item in "$@"; do
         case "$hv_item" in
@@ -339,7 +341,7 @@ _hvb_start() {
             echo 'Router geändert. Keine Änderung.' >&2
             return 2
         fi
-        if [[ ${_halveth_audit_dir-} -ef "$hv_prior" || ${_halveth_audit_dir-} -ef "$hv_prior-r2" || ${_halveth_audit_dir-} -ef "$hv_prior-r3" || ${_halveth_audit_dir-} -ef "$hv_prior-r4" ]]; then
+        if [[ ${_halveth_audit_dir-} -ef "$hv_prior" || ${_halveth_audit_dir-} -ef "$hv_prior-r2" || ${_halveth_audit_dir-} -ef "$hv_prior-r3" || ${_halveth_audit_dir-} -ef "$hv_prior-r4" || ${_halveth_audit_dir-} -ef "$hv_prior-r5" ]]; then
             hv_previous=$_halveth_audit_dir
         elif [[ ! ${_halveth_audit_dir-} -ef "$hv_dir" ]]; then
             echo 'Andere Erweiterung aktiv. Keine Änderung.' >&2

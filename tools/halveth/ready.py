@@ -116,9 +116,9 @@ def run(source, remote=False):
     try:
         album, lab = rt.projects()
         for title, root in (("Album", album), ("Labor", lab)):
-            repo = rt.repository(root)
+            repo = rt.album_repository(root) if title == "Album" else rt.repository(root)
             state = repo["status"]
-            line({"CURRENT": 0, "DIVERGED": 1}.get(state, 2), f"{title} lokal {state} · Tracking-Ref",
+            line({"CURRENT": 0, "DIVERGED": 1}.get(state, 2), f"{title} lokal {state} · {rt.comparison_label(repo)}",
                  "Album-Änderungen mit dem letzten Sichtungsbeleg vergleichen (halveth vier-filme sichten)" if title=="Album" and state=="DIRTY" else "halveth status --bindings")
         if remote:
             head, live = repo.get("head"), online()
