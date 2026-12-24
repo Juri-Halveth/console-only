@@ -29,12 +29,58 @@ Der erste Lauf erfasst die lokale Vergleichsbasis in `~/.halveth-local-runs/bind
 | `halveth status --historie` | Lokales `git cherry` und Dateistand der letzten zwei eigenen Commits gegen lokales `main`. |
 | `halveth ai ...` | Profil, Katalog, Revision und Adapter vor dem bisherigen Aufruf auf stderr. Eingaben an den Assistenten werden nicht protokolliert. |
 | `halveth studio --quelle` | Gemessener Einstieg und lokaler Git-Zustand. `halveth studio pruefen` ergänzt die bisherige Studio-Prüfung. |
+| `halveth vier-filme sichten` | Letzte private Sicherung verifizieren und ihre Änderungen nach Dateityp und Schicht klassifizieren. |
 | `halveth vier-filme sichern` | Neue Sicherung des lokalen Deltas mit anschließender erneuter Prüfung. |
 | `halveth studio --receipt-demo` | Deterministische Testszene, Digest, Identitäten und JSON-Größen. |
 | `halveth studio --benchmark` | Statischer Bildvergleich mit und ohne gemeinsame Zeichenaufrufe. |
 | `halveth quantus audit --web` | Station, Webstand, Upstream, Veröffentlichungsvorprüfung und getrennte Beobachtungen. |
 | `halveth quantus audit --full` | Ergänzt Geräte, externen Knoten und einen getrennten RTX-Messpunkt. |
-| `halveth quantus audit --miner-datei` | Prüft lesbare Windows-Minerdateien unter `50_RUNTIME/QUANTUS_MAINNET` getrennt vom Prozess. Optional den absoluten Dateipfad anfügen. Kein SSH und kein Start des Miners. |
+| `halveth quantus audit --miner-datei` | Prüft lesbare Windows-Minerdateien unter `50_RUNTIME/QUANTUS_MAINNET` und direkt im zugehörigen Quantus-Arbeitsordner `work` getrennt vom Prozess. Die Zuordnung folgt dem gespeicherten Router und dem Layout `outputs/quantus-control/quantus.sh`. Optional den absoluten Dateipfad anfügen. Kein SSH und kein Start des Miners. |
+
+## Arbeitsmodus und Miner
+
+Der Installationsschalter `--arbeit` richtet die Regel für diese lokale Ausgabe
+ein und ruft einmal `halveth arbeit pause` auf. Die Aktivierung bleibt bei
+erneutem Laden bestehen. Der Shellstart schaltet keine Geräte. Die Auswahl
+steht unter `halveth arbeit status`. Dieser Befehl prüft die Einstellung.
+Den Gerätezustand melden `halveth quantus geraet status pc` und
+`halveth quantus geraet status pi`.
+
+Bei der Pause muss der Quantus-Einstieg zur lokalen Vergleichsbasis passen.
+HALVETH fordert über den vorhandenen Controller für PC und Pi jeweils
+`miner aus` an. Es prüft nach erfolgreichem Stopp die Gerätezeile
+`pc | Node … | Miner Aus` bzw. `pi | Node … | Miner Aus`. Eine abweichende
+Ausgabe bleibt offen. Der Controller kann für den Pi nach dem lokalen
+SSH-Schlüssel fragen. Keine Abfrage bei Start einer neuen Shell.
+HALVETH fordert weder einen Node-Stopp noch einen automatischen Miner-Start an.
+Bei einem Teilerfolg kann ein Miner bereits ausgeschaltet sein. Die Prüfung
+ist eine Momentaufnahme. Es gibt keine Überwachung während des Auftrags.
+
+Mit dieser Einstellung greift die Pause bei den folgenden Aufrufen.
+
+- `halveth pruefen` ohne Argumente, `halveth studio pruefen` und `halveth studio --benchmark`
+- `halveth forschung pruefen` und `halveth quantus rtx analyse`
+- `halveth vier-filme` mit erstem Argument `pruefen`, `rendern` oder `render`
+- `halveth film lernkino stein` mit `pruefen` oder `rendern`
+
+Andere Builds und Analysen können denselben Test ausdrücklich verwenden,
+etwa `halveth arbeit -- npm test` im Projektordner. Der Aufruf übernimmt
+die Argumente direkt und gibt den Exitcode des Auftrags zurück. Fehlt eine
+der Bestätigungen, wird der Auftrag nicht gestartet. Bei direkt in Bash
+gestarteten Fremdprogrammen greift diese Regel nicht. Geplante Tasks,
+Autostart, andere Shells und selbständig gestartete Prozesse bleiben
+außerhalb des Prüfbereichs.
+
+## Wechsel einer bestehenden Sitzung
+
+Ein einzelnes verlorenes Wagenrücklaufzeichen im bekannten V-Logfilter
+kann wieder eingesetzt werden, wenn dadurch alle ursprünglichen
+Routerzuordnungen exakt mit der Erstbeobachtung übereinstimmen. Der
+Verifikationsprozess liefert nur einen Status. Die Shell prüft das erneute
+Einlesen ihrer eigenen Definition vor der Verwendung. Alle übrigen
+Abweichungen bleiben sichtbar. Die ursprüngliche Vergleichsbasis bleibt
+erhalten. Pfade und Pins allein reichen zur Übereinstimmung nicht aus.
+
 
 ## Welche Quelle gilt?
 
@@ -52,6 +98,15 @@ Falls `HALVETH_HISTORY_ARCHIVE` auf das vorhandene Nachhall-ZIP zeigt, prüft di
 
 Die Album-Sicherung enthält beide Git-Differenzen, Status, Objekte von HEAD, Index und Arbeitsverzeichnis sowie nicht ignorierte neue Dateien. Verzeichnisinhalte werden einzeln gezählt. Ignorierte Dateien, andere Repos und die vollständige Historie gehören nicht dazu. Ein abgebrochener Lauf ohne korrektes Manifest gilt als unvollständig. Die Spalten `index`, `worktree` und `xy` beschreiben die technische Änderung. Die fachliche Begründung bleibt zur Sichtung offen. Die Sicherung kann vertrauliche Arbeitsdaten enthalten. Außerhalb aller Repositories und ohne öffentliche Synchronisierung ablegen. Es erfolgt kein Upload.
 
+Die Sichtung wertet die zuletzt benannte Sicherung aus. Sie prüft deren
+Integrität, ohne Arbeitsdateien oder Inhalte des Archivs auszuführen.
+Der Bericht trennt Änderungen zwischen Basis, Index und Arbeitsdatei.
+Für Text bis 256 KiB zählt er hinzugekommene und entfallene Zeilen ohne
+Berücksichtigung der Reihenfolge. Für lesbare Python-Dateien vergleicht er
+zusätzlich die oberen Funktions- und Klassendefinitionen. Gruppen folgen den
+Dateinamen. Zweck, spätere Änderungen und fachliche Freigabe bleiben offen.
+Das Ergebnis enthält lokale Pfade und gehört in das private Belegverzeichnis.
+
 ## Station und Herkunft
 
 Bei getrennten Checkouts `HALVETH_STATION_PATH` auf das geprüfte Verzeichnis `station` mit `audit.py` und dem zugehörigen Studio und Kandidaten im übergeordneten Projekt setzen. `HALVETH_FEGEFEUER` bezeichnet das geprüfte Verzeichnis `branches/fegefeuer-provenance-transducer` des Forschungslabors. Ohne Vorgaben werden die Unterordner `station` und `fegefeuer` neben dieser Datei verwendet. Diese Verzeichnisse enthalten ausführbaren Python-Code und müssen aus vertrauenswürdigen Quellen stammen.
@@ -62,7 +117,7 @@ Die getrennten Belege `audit.json` und `occurrences.json` bilden Messwerte sowie
 
 ## Szenen und Tests
 
-Die Szene umfasst 16 Instanzen mit drei Geometrien. Der Test zeichnet das gleiche statische Bild zweimal auf 160 × 160 Pixel und prüft belegte Zellen und Pixelgleichheit. Gezählt werden Zeichenaufrufe und Bytes der Geometrie-, Index- und Verschiebungspuffer je Verfahren. Gesamt-VRAM und GPU-Zeit bleiben offen. Ohne passendes ModernGL oder lokales Linux-EGL endet der optionale Versuch mit `UNAVAILABLE`. Der reguläre Studio-Renderer bleibt unverändert.
+Die Szene umfasst 16 Instanzen mit drei Geometrien. Nach vier Aufwärmpaaren zeichnet der Test 100 Vergleichspaare auf 160 × 160 Pixel in abwechselnder Reihenfolge. Er prüft für beide Wege die Bildstabilität und Pixelgleichheit. Er liefert die Rohzeiten und p50, p95 und p99 der Host-Zeit einschließlich synchronem Rücklesen. Das Feld renderer_kind nennt erkannte Software-Renderer. Gezählt werden Zeichenaufrufe und Bytes der Geometrie-, Index- und Verschiebungspuffer je Verfahren. Gesamt-VRAM und GPU-Zeit bleiben offen. Ohne passendes ModernGL oder lokales Linux-EGL endet der optionale Versuch mit `UNAVAILABLE`. Der reguläre Studio-Renderer bleibt unverändert.
 
 ```bash
 python -I -B -m unittest discover -s tools/halveth -v

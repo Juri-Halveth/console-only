@@ -416,6 +416,8 @@ def _ai_status_line(p):
         return head + ' | Katalog ' + (p.get('catalog_digest') or p.get('catalog_file', 'UNKNOWN'))
     probe = p['review_requirements']
     checks = probe['checks']
+    if p['status']=='UNKNOWN' and p['adapter_status']=='PINNED_HISTORICAL' and checks and set(checks.values())=={'PRESENT'}:
+        head = 'AI review · statische Voraussetzungen vorhanden'
     return (head + f" | Adapter {p['adapter_status']} | NOVA-Konfiguration {checks['workspace_config']}"
             f" | Launcher {checks['launcher']} | Engine {checks['engine']}"
             f" | Review-Pin {checks['review_pin']} | Objekt ungeprüft"
@@ -541,10 +543,26 @@ def receipt(kind):
 
 def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument('mode',choices=['init','status','pruefen','studio','ai','sichern','szene','historie','review-check'])
+    parser.add_argument('mode',choices=['init','status','pruefen','studio','ai','sichern','sichten','szene','historie','review-check','v-recover','arbeitscheck'])
     parser.add_argument('action',nargs='?',default='')
     args=parser.parse_args()
     film, lab = projects()
+    if args.mode == 'sichten':
+        sys.path.insert(0,str(HERE))
+        import album
+        selected = max((x for x in STATE.glob('*-album-*')
+                        if re.fullmatch(r'[0-9]{8}T[0-9]{6}Z-album-[a-f0-9]{8}',x.name)),
+                       key=lambda x:x.name, default=None)
+        if selected is None or selected.is_symlink() or not (selected/'manifest.json').is_file():
+            print('OFFEN Keine vollständige letzte Sicherung. Mit halveth vier-filme sichern anlegen.')
+            return 2
+        report = album.review(selected)
+        report['backup'] = selected.name
+        output=receipt('sichtung')/'review.json'
+        write(output,report)
+        print('Album-Sicherung', selected.name, report['count'], 'Pfade', report['scope_counts'])
+        print('Technische Sichtung · keine Freigabe und kein Sync · Beleg',output)
+        return 0
     if args.mode in ('sichern','szene'):
         sys.path.insert(0,str(HERE))
         if args.mode=='sichern':
@@ -610,6 +628,16 @@ def main():
         return {'DIVERGED':1,'UNKNOWN':2}.get(ai['status'],0)
     data = path.read_bytes()
     manifest=json.loads(data)
+    if args.mode=='v-recover':
+        # No shell code leaves this verifier. Only a missing CR may be restored.
+        bad, good = "log=${log//''/};", "log=${log//'\r'/};"
+        if (manifest.get('schema') != 'halveth.bindings.v1' or source.count(bad) != 1
+                or good in source or 'v' not in raw or source.count('log=${log//') != 1):
+            return 1
+        fixed = bindings(source.replace(bad,good,1))
+        if fixed['v'] == raw['v'] or fixed != manifest['routes']:
+            return 1
+        return 0
     views=compare(raw,manifest)
     if views.get('v',{}).get('reason')=='router/manifest' and 'v' in raw and 'v' in manifest['routes']:
         previous=manifest['routes']['v']
@@ -622,6 +650,14 @@ def main():
     active = extension()
     bundle_state = 'DIVERGED' if active != extension_reference(manifest) else (
         'UNKNOWN' if not active or not all(active.values()) else 'PINNED_HISTORICAL')
+    if args.mode=='arbeitscheck':
+        # Verify the original Quantus control entry before any miner switch.
+        route=views['quantus']
+        states=(route['status'],bundle_state)
+        if set(states)!={'PINNED_HISTORICAL'} or len(route.get('files',{}))!=1:
+            print('Quantus-Steuerung nicht eindeutig bestätigt. Keine Schaltung.',file=sys.stderr)
+            return 1 if 'DIVERGED' in states else 2
+        return 0
     if args.mode=='review-check':
         check=profile(source,'review-status')
         prerequisites=check.get('review_requirements',{}).get('checks',{})

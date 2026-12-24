@@ -174,6 +174,104 @@ class ShellTests(unittest.TestCase):
         """)
         self.assertEqual(self.calls(), ["labor", "info"])
 
+    def test_exact_v_return_repair_preserves_manifest_and_behavior(self):
+        prefix = ORIGINAL.replace("        ai)",r"""
+        v)
+            local log=$2
+            log=${log//$'\r'/}
+            printf '%s' "$log" ;;
+        ai)""")
+        result = self.shell(r'''
+            _halveth_audit_check init
+            cp "$HALVETH_LOCAL_STATE/bindings-v1.json" original.json
+            halveth status --ohne-erweiterung
+            bad=$(declare -f halveth)
+            bad=${bad//$'\r'/}
+            builtin eval "$bad"
+            [[ $(halveth v $'x\ry') != xy ]]
+            source "$1"
+            [[ $_halveth_audit_saved == "$before" ]]
+            [[ $(halveth v $'x\ry') == xy ]]
+            halveth status --bindings
+            source "$1"
+            [[ $(halveth v $'x\ry') == xy ]]
+            cmp original.json "$HALVETH_LOCAL_STATE/bindings-v1.json"
+            halveth status --ohne-erweiterung
+            [[ $(declare -f halveth) == "$before" ]]
+            other=${bad/return 91/return 93}
+            builtin eval "$other"
+            source "$1"
+            [[ $_halveth_audit_saved != "$before" ]]
+            rc=0
+            halveth status --bindings || rc=$?
+            [[ $rc == 1 ]]
+        ''',prefix=prefix)
+        self.assertEqual(result.stderr.count("CR-Filter"),1)
+
+    def controls(self):
+        return ORIGINAL.replace('original_argument="$2"', r'''
+            local module="$HOME/quantus.sh"
+            case "$2" in
+                miner) [[ $3 == aus && $4 != "$reject" ]] ;;
+                geraet)
+                    if [[ $4 == pi ]]; then printf '%s\n' "$pi"; else echo 'pc | Node An | Miner Aus'; fi ;;
+                *) return 96 ;;
+            esac''').replace('source "$1"',r'''
+            reject=
+            pi="pi | Node An · aktuell | Miner Aus"
+            printf controller > quantus.sh
+            source "$1"
+            _halveth_audit_check init
+        ''')
+
+    def test_workload_only_after_both_explicit_off_and_no_auto_start(self):
+        self.shell(r'''
+            command_test() { printf '%s' "$1" > started; return 37; }
+            rc=0
+            halveth arbeit -- command_test 'space here' || rc=$?
+            [[ $rc == 37 && $(cat started) == 'space here' ]]
+            halveth arbeit status
+        ''',prefix=self.controls())
+        self.assertEqual(self.calls(),["quantus","miner","aus","pc","quantus","geraet","status","pc",
+                                      "quantus","miner","aus","pi","quantus","geraet","status","pi"])
+
+    def test_wrong_device_unavailable_and_ambiguous_off_do_not_start(self):
+        self.shell(r'''
+            for pi in 'pc | Node An | Miner Aus' 'pi | Node An | Miner An' \
+                      'pi | Node An | Miner Ausstehend' 'pi | Node An | Miner Aus | Miner An' \
+                      $'pi | Node An | Miner Aus\npi | Node An | Miner An'; do
+                rc=0
+                halveth arbeit -- touch started || rc=$?
+                [[ $rc == 2 && ! -f started ]]
+            done
+            pi='pi | Node An | Miner Aus'
+            reject=pc
+            rc=0
+            halveth arbeit -- touch started || rc=$?
+            [[ $rc == 2 && ! -f started ]]
+        ''',prefix=self.controls())
+
+    def test_guard_marker_applies_to_heavy_route_not_readonly_status(self):
+        self.shell(r'''
+            mkdir bundle
+            cp "$(dirname "$1")"/*.bash bundle/
+            cp "$(dirname "$1")"/*.py bundle/
+            touch bundle/arbeit.aktiv
+            source bundle/runtime.bash
+            halveth status --bindings
+            pi="pi | Node An | Miner An"
+            rc=0
+            halveth studio pruefen || rc=$?
+            [[ $rc == 2 ]]
+            printf different > quantus.sh
+            rc=0
+            halveth arbeit -- touch started || rc=$?
+            [[ $rc == 1 && ! -f started ]]
+        ''',prefix=self.controls())
+        self.assertEqual(self.calls().count("aus"),2)
+        self.assertNotIn("studio",self.calls())
+
+
     def test_missing_dispatcher_rejected(self):
         self.shell('source "$1"', expected=2, prefix="")
         self.assertFalse(self.state.exists())
