@@ -84,8 +84,16 @@ def git_source(repo, commit, paths):
         except subprocess.CalledProcessError:
             if not shutil.which("gh"):
                 raise
-            run("gh","repo","clone",repo,"repo","--","--bare","--depth=3","--no-tags")
-            tmp=str(Path(tmp)/"repo")
+            # Ask for the exact revision, including older and non-default branches.
+            revision = run("gh","api",f"repos/{repo}/commits/{commit}","--jq",".sha")
+            require(revision.decode().strip()==commit,"Falsche API-Revision")
+            result={}
+            for path,target in paths.items():
+                data=run("gh","api",f"repos/{repo}/contents/{path}?ref={commit}",
+                         "-H","Accept: application/vnd.github.raw+json")
+                require(0 < len(data) < 4*1024*1024,"Unerwartete API-Dateigröße")
+                result[target]=data
+            return result
         require(run("git","rev-parse","--verify",commit+"^{commit}").decode().strip()==commit,
                 "Falsche Revision")
         result={}
@@ -104,7 +112,7 @@ def settings():
     # Keep local paths out of distributed sources. Shell metacharacters in
     # any user-supplied path are quoted as data.
     config={k:os.environ[k] for k in (
-        "HALVETH_PROJECTS","HALVETH_LAB_PATH","HALVETH_REVIEW_BRANCH",
+        "HALVETH_PROJECTS","HALVETH_LAB_PATH","HALVETH_REVIEW_BRANCH","HALVETH_LOCAL_STATE",
         "HALVETH_HISTORY_ARCHIVE","HALVETH_HISTORY_TIP","HALVETH_STATION_RELEASE"
     ) if os.environ.get(k)}
     roots=list(home.glob("LUCINETA-Kandidat-*/Station-0.1.2/releases/node-1.0.10_cli-2.3.0"))
