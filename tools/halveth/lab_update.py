@@ -82,7 +82,10 @@ def check(root, run, snap, latest):
     for rev in {snap['head'], snap['refs'].get(TRACK)}:
         if rev not in (BASE, TARGET):
             require(latest and re.fullmatch('[0-9a-f]{40}', rev or ''), 'UNREVIEWED_LOCAL_REVISION')
-            ancestor(run, TARGET, rev, 'UNREVIEWED_LOCAL_REVISION')
+            # A depth-1 clone can start after TARGET without containing it.
+            # update() repeats this check with full history before any ref write.
+            if not snap['shallow']:
+                ancestor(run, TARGET, rev, 'UNREVIEWED_LOCAL_REVISION')
     url = run('config', '--get-all', 'remote.origin.url')
     require(url in (URL, URL+'.git') and run('remote','get-url','--all','origin') == url,
             'ORIGIN_MISMATCH')

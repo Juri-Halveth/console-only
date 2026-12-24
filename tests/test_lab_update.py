@@ -182,6 +182,35 @@ class LabUpdate(unittest.TestCase):
         self.assertFalse(after['shallow'])
         self.assertEqual(after['refs'],{**before['refs'],lab.MAIN:self.remote,lab.TRACK:self.remote})
 
+    def test_shallow_descendant_with_missing_anchor(self):
+        source = self.root
+        self.git('merge', '--ff-only', self.target)
+        self.git('commit', '--allow-empty', '-qm', 'post-anchor')
+        shallow = source.parent/'Kopie'/'halveth-forschungslabor'
+        with patch.dict(os.environ, GIT_ALLOW_PROTOCOL='file'):
+            self.git('clone', '-q', '--depth=1', source.as_uri(), str(shallow))
+        self.git('commit', '--allow-empty', '-qm', 'release')
+        self.remote = self.git('rev-parse', 'HEAD')
+        self.root = shallow
+        self.git('remote', 'set-url', 'origin', lab.URL+'.git')
+        self.assertNotIn(self.target, self.git('rev-list', '--all'))
+        self.assertEqual(self.update(latest=True, source=source), 'FAST_FORWARD')
+        self.assertIn(self.target, self.git('rev-list', 'HEAD'))
+        self.assertEqual(self.git('rev-parse', 'HEAD'), self.remote)
+        self.assertEqual(self.git('rev-parse', lab.TRACK), self.remote)
+
+    def test_shallow_non_anchor_rechecked_before_writes(self):
+        # A local ref before the anchor would otherwise be a valid fast-forward.
+        old = self.git('rev-parse', 'HEAD^')
+        self.git('update-ref', lab.TRACK, old)
+        boundary = self.root/'.git/shallow'
+        boundary.write_bytes((old+'\n').encode())
+        with self.assertRaisesRegex(lab.Open, 'UNREVIEWED_LOCAL_REVISION'):
+            self.update(latest=True, on_fetch=boundary.unlink)
+        self.assertIn('--unshallow', self.network[1])
+        self.assertEqual(self.git('rev-parse', 'HEAD'), self.base)
+        self.assertEqual(self.git('rev-parse', lab.TRACK), old)
+
     def test_shallow_needs_explicit_latest(self):
         (self.root/'.git/shallow').write_bytes((self.base+'\n').encode())
         self.blocked('SHALLOW_HISTORY')
