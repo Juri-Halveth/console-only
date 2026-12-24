@@ -139,6 +139,41 @@ class RuntimeTests(unittest.TestCase):
         self.proposal.write_bytes(b'changed')
         self.assertEqual(rt.profile(self.router,'vorschlag')['proposal_entry_status'], 'DIVERGED')
 
+    def test_album_default_ref_and_local_deltas(self):
+        repo = self.root / 'archive'
+        repo.mkdir()
+        def git(*args):
+            return subprocess.check_output(['git', '-C', str(repo), *args]).decode().strip()
+        git('init','-q','-b','feature/local')
+        git('config','user.email','test@example.invalid')
+        git('config','user.name','Local')
+        git('config','commit.gpgsign','false')
+        git('commit','--allow-empty','-qm','base')
+        git('update-ref','refs/remotes/origin/main','HEAD')
+        git('checkout','-qb','release/archive')
+        git('commit','--allow-empty','-qm','archive')
+        dest='refs/remotes/origin/release/archive'
+        git('update-ref',dest,'HEAD')
+        os.environ.pop('HALVETH_ALBUM_BRANCH',None)
+        self.assertEqual(rt.album_repository(repo)['status'],'UNKNOWN')
+        git('symbolic-ref','refs/remotes/origin/HEAD',dest)
+        self.assertEqual(rt.album_repository(repo)['status'],'CURRENT')
+        git('checkout','-q','feature/local')
+        git('commit','--allow-empty','-qm','extra')
+        git('commit','--allow-empty','-qm','extra2')
+        self.assertEqual(rt.album_repository(repo)['status'],'DIVERGED')
+        (repo/'new').write_bytes(b'local')
+        row=rt.album_repository(repo)
+        self.assertEqual((row['target_ref'],row['status'],row['local_only'],row['target_only']),
+                         (dest,'DIRTY',2,1))
+        os.environ['HALVETH_ALBUM_BRANCH']='main'
+        self.assertEqual(rt.album_repository(repo)['target_only'],0)
+        os.environ['HALVETH_ALBUM_BRANCH']='wrong^'
+        self.assertEqual(rt.album_repository(repo)['status'],'DIRTY')
+        self.assertIsNone(rt.album_repository(repo)['target_revision'])
+        self.assertEqual(git('branch','--show-current'),'feature/local')
+        self.assertEqual((repo/'new').read_bytes(),b'local')
+
     def test_projects_and_history(self):
         repo = self.root / 'GITHUB_RESEARCH' / 'local-owner' / 'halveth-forschungslabor'
         repo.mkdir(parents=True)

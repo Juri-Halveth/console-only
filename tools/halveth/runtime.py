@@ -127,6 +127,44 @@ def repository(root, expected="main", ref=None):
     return dict(out,status='AHEAD' if base==target else 'BEHIND' if base==head else 'DIVERGED')
 
 
+def album_repository(root):
+    """Use the declared album branch or local origin/HEAD, never guess main."""
+    prefix = 'refs/remotes/origin/'
+    name = os.environ.get('HALVETH_ALBUM_BRANCH')
+    source = 'configured_album_branch'
+    if not name and root:
+        link = git(root, 'symbolic-ref', '-q', prefix+'HEAD')
+        name = link[len(prefix):] if link and link.startswith(prefix) else None
+        source = 'local_origin_head'
+    if not root or not name or name == 'HEAD' or name.startswith('-') or git(
+            root, 'check-ref-format', prefix+name) is None:
+        # Keep a dirty tree visible even if no target could be resolved.
+        data = repository(root, expected='HEAD', ref=prefix+'HEAD')
+        data.update(target_ref='unbestimmt', target=None, target_source='unresolved',
+                    target_revision=None, reason='ALBUM_TARGET_UNAVAILABLE')
+        if data['status'] not in ('DIRTY','MISSING'):
+            data['status']='UNKNOWN'
+        return data
+    data = repository(root, expected=name)
+    data['target_source'] = source
+    head, target = data.get('head'), data.get('target_revision')
+    if not target:
+        data['reason']='LOCAL_TARGET_UNAVAILABLE'
+    if (head and target and git(root, 'rev-parse', '--is-shallow-repository') == 'false'
+            and git(root, 'merge-base', head, target)):
+        counts = git(root, 'rev-list', '--left-right', '--count', head+'...'+target)
+        if counts and re.fullmatch(r'[0-9]+[ \t]+[0-9]+', counts):
+            data['local_only'],data['target_only']=map(int,counts.split())
+    return data
+
+
+def comparison_label(data):
+    target = data.get('target_ref', 'unbestimmt')
+    if 'local_only' in data:
+        return f"{target} · nur lokal {data['local_only']} · nur Ziel {data['target_only']}"
+    return target if data.get('target_revision') else target+' · Vergleich offen'
+
+
 def projects():
     """Never infer a user's home, drive, owner or review branch in source."""
     raw = os.environ.get('HALVETH_PROJECTS')
@@ -690,7 +728,7 @@ def main():
     info={'schema':'halveth.runtime.v1','observed':now(),'routes':views,'bindings_sha256':sha(data),
           'extension':{'files':active, 'status':bundle_state},
           'profiles':[profile(source,x) for x in ('qwen','review-status','frage','vorschlag','matheurteil')],'studio':studio(raw),
-          'publishers':publishers(raw),'repositories':{'album':repository(film),'labor':repository(lab)},
+          'publishers':publishers(raw),'repositories':{'album':album_repository(film),'labor':repository(lab)},
           'history':history(lab),'scope':'local only; no fetch, no live publication or account checks'}
     output=receipt('runtime')/'audit.json'
     write(output,info)
@@ -704,7 +742,7 @@ def main():
                   '| gleiche Pfade',d['same_paths'],'| gleiche Pins',d['same_pins'],'| Basis unverändert')
     for k,d in info['repositories'].items():
         print(k,d['status'],d.get('head',''),d.get('reason',''),
-              '(lokaler Vergleich mit', d['target_ref'] + ', Remote-Stand ungeprüft)')
+              '(lokaler Vergleich mit', comparison_label(d) + ', Remote-Stand ungeprüft)')
     for p in info['profiles'][:2]:
         print(_ai_status_line(p))
     print('Publisher-Dateien',sum('sha256' in x for x in info['publishers'].values()),'von',len(PUBLISH),'| Zugang ungeprüft')

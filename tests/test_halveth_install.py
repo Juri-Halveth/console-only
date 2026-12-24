@@ -81,7 +81,7 @@ class SetupContract(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d)
             home=root/"user"
-            folder=home/".local/share/halveth/betrieb-20261224-r5"
+            folder=home/".local/share/halveth/betrieb-20261224-r6"
             folder.mkdir(parents=True)
             link=root/"alias home"
             link.symlink_to(home, target_is_directory=True)
@@ -146,7 +146,7 @@ _hvb_start --remove || exit 5
         with tempfile.TemporaryDirectory() as d:
             base=Path(d)/".local/share/halveth"
             old=base/"betrieb-20261224-r4/arbeit.aktiv"
-            new=base/"betrieb-20261224-r5/arbeit.aktiv"
+            new=base/"betrieb-20261224-r6/arbeit.aktiv"
             old.parent.mkdir(parents=True)
             old.write_bytes(b"pc pi\n")
             with patch("sys.argv",["setup","install",d,"bash",""]), patch.object(subprocess,"run") as run:
