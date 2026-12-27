@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Etagen · KORRIDOT</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--a:#79edce;--dim:#a1b5c3;--line:#253945;--ink:#eef7ff;--gold:#ffbf69;--sky:#89c5ff}
+body{margin:0;font:16px/1.45 'Segoe UI',system-ui,sans-serif;background:#071219;color:var(--ink);background-image:radial-gradient(ellipse at 32% 38%,#0d2833,transparent 58%)}
+button{color:inherit;font:inherit;cursor:pointer;background:none;border:1px solid var(--line);border-radius:8px;min-height:42px;padding:8px 14px;touch-action:manipulation}
+button:hover{background:#173340;border-color:#548496}button:disabled{opacity:.42;cursor:default}
+button:focus-visible,summary:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+main{width:min(1580px,94%);margin:auto;padding:21px 0}
+header,.row,.foot,nav,.viewbar{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{border-bottom:1px solid var(--line);padding-bottom:18px;color:var(--dim);flex-wrap:wrap}
+.brand{font-size:13px;font-weight:650;letter-spacing:2px;display:flex;align-items:center;gap:13px;color:var(--ink)}
+.brand svg{height:30px;width:32px}.tag,small,.meta,#time,.label,#counter,#stamp{font:12px/1.45 ui-monospace,Consolas,monospace;letter-spacing:.035em}
+.tag,.label{color:var(--a);text-transform:uppercase;letter-spacing:.11em}
+h1{font-size:clamp(26px,3vw,48px);font-weight:550;letter-spacing:-.04em;line-height:1.13;margin:22px 0 8px;text-wrap:balance}
+.lead{margin:0 0 21px;color:#b1c9d4;font-size:15px}
+.grid{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(345px,1fr);border-block:1px solid var(--line)}
+.left{min-width:0;display:flex;flex-direction:column;padding:17px 22px 17px 0}
+.viewbar{flex-wrap:wrap;justify-content:flex-start;font-size:13px}.viewbar button{font-size:13px;min-height:36px;padding:6px 11px}
+#orient{margin-left:auto}button[aria-pressed=true]{color:var(--a);border-color:#437c74;background:#103635}
+#scene{position:relative;flex:1;min-height:clamp(358px,48vh,640px);overflow:hidden}
+canvas{position:absolute;width:100%;height:100%;touch-action:pan-y;cursor:grab}canvas:active{cursor:grabbing}
+.key{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:13px;color:#c0d0da}
+.key b{margin-right:5px;font-weight:500}.key span:nth-child(1) b{color:var(--a)}.key span:nth-child(2) b{color:var(--sky)}.key span:nth-child(3) b,.key span:nth-child(4) b{color:var(--gold)}
+aside{border-left:1px solid var(--line);padding:24px 4px 24px clamp(18px,2.1vw,38px);overflow-wrap:anywhere;align-self:stretch}
+#time{color:var(--dim);display:block;margin:10px 0 7px;font-size:13px}
+h2{font-size:clamp(22px,1.8vw,32px);line-height:1.16;font-weight:600;letter-spacing:-.025em;margin:10px 0}
+p{margin:9px 0 16px}
+#bound,#next{color:#c3d6e0;font-size:15px;line-height:1.5}
+#source,#clock,#stamp,.meta,.foot{color:var(--dim)}
+#source{padding-top:12px;border-top:1px solid var(--line);margin:18px 0 6px}
+#point{color:var(--a);font-size:13px}
+#pair{color:var(--sky);font-size:13px;margin:6px 0}
+#frame{margin:14px 0}.bar{height:14px;display:flex;overflow:hidden;border-radius:4px;margin:9px 0}
+#sizes{display:flex;gap:5px;flex-wrap:wrap}#sizes button{font-size:13px;min-height:36px;padding:4px 8px}
+nav{padding:18px 0}#route{flex:1;display:flex;gap:5px;flex-wrap:wrap;justify-content:center}
+#route button{padding:0 6px;min-width:35px;font:14px ui-monospace,monospace;position:relative}
+#route button[aria-current=step]{background:var(--a);color:#08241f;font-weight:800}
+#forward{color:#051d1a;background:var(--a);border-color:transparent;font-weight:650}
+.foot{border-block-start:1px solid var(--line);padding-top:13px;font-size:13px;flex-wrap:wrap}
+#stamp{overflow-wrap:anywhere}summary{cursor:pointer;color:var(--ink)}details{max-width:100%}
+details p{max-width:760px}#zone{padding:3px 0;font-weight:650}.note{font-size:13px;color:var(--gold)}
+@media(max-width:900px){
+ main{width:93%}.grid{grid-template-columns:1fr}.left{padding:12px 0}
+ #scene{min-height:clamp(280px,41vh,400px)}aside{border-left:none;border-top:1px solid var(--line);padding:16px 0}
+ main{display:grid;grid-template-columns:100%;grid-template-areas:"brand" "title" "lead" "map" "route" "info" "foot"}
+ header{grid-area:brand}h1{grid-area:title}.lead{grid-area:lead}.grid{display:contents}
+ .left{grid-area:map;border-top:1px solid var(--line)}aside{grid-area:info}.foot{grid-area:foot}
+ nav{grid-area:route;padding:0 0 12px;gap:7px;min-width:0}
+ #route{flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start}#route button{flex:none}
+ #back,#forward{padding-inline:10px}
+}
+@media(max-width:560px){
+ main{padding-top:13px}header{gap:6px;padding-bottom:10px}.brand{font-size:11px;gap:8px}.brand svg{height:23px}
+ .tag{font-size:10px}h1{margin-top:16px}.lead{font-size:14px;margin-bottom:14px}
+ .viewbar{gap:6px}.viewbar button{padding:4px 7px;font-size:12px}
+ .key{font-size:11px;gap:4px 10px}.viewbar .meta{flex-basis:100%}
+ #scene{min-height:286px}.foot{padding-bottom:3px}#counter{font-size:11px}#back,#forward{font-size:14px}
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="brand"><svg aria-hidden="true" viewBox="0 0 32 30" fill="none" stroke="#79edce" stroke-width="1.8"><path d="M2 9 16 2 30 9 16 16Z M2 15 16 22 30 15 M2 21 16 28 30 21"/></svg> KORRIDOT <span style="color:#7093a2">/</span> ETAGEN</div>
+<div class="tag" id="origin"></div>
+</header>
+<h1 id="question"></h1>
+<p class="lead">Wähle einen Punkt. Vergleiche die Quellen und sieh, welcher Beleg noch fehlt.</p>
+<div class="grid">
+<section class="left" aria-label="Räumliche Zeitkarte">
+<div class="viewbar"><button id="linear" aria-pressed="false">Echte Zeitabstände</button><button id="flat" aria-pressed="false">Frontal</button><button id="orient">Ansicht zurücksetzen</button></div>
+<div id="scene"><canvas aria-label="Sechs Spuren. Zum Drehen ziehen. Alle Punkte sind auch über die nummerierten Tasten erreichbar."></canvas></div>
+<div class="key"><span><b>●</b>Beobachtung</span><span><b>◆</b>Rückmeldung</span><span><b>╱╱</b>Messlücke</span><span><b>◇</b>Offen</span></div>
+</section>
+<aside aria-live="polite">
+<div class="row"><span id="zone" class="label"></span><span id="counter"></span></div>
+<span id="time"></span>
+<h2 id="title"></h2>
+<p id="fact"></p>
+<div id="frame" hidden><div id="bytes" class="meta"></div><div class="bar" id="bar"></div><div id="sizes"></div><p id="segment" class="meta"></p></div>
+<span class="label" style="color:var(--gold)">Was bleibt offen?</span>
+<p id="bound"></p>
+<span class="label">Hier geht es weiter</span>
+<p id="next"></p>
+<button id="pair" hidden></button>
+<div class="meta" id="source"></div>
+<div class="meta" id="point"></div>
+</aside>
+</div>
+<nav aria-label="Wartepunkte"><button id="back">Zurück</button><div id="route"></div><button id="forward">Weiter</button></nav>
+<div class="foot">
+<span id="clock"></span>
+<details><summary>Die Karte lesen</summary>
+<p>Links beginnt die Zeit. In der Startansicht sind die Abstände zwischen verschiedenen Zeitmarken gleich breit. „Echte Zeitabstände“ ordnet die Punkte proportional an. Die Schnittfläche markiert einen Zeitpunkt. Sie sagt nichts darüber, wer eine Aktion ausgelöst hat.</p>
+<p>Die Fahrbahnen ordnen Quellen. Sie zeigen weder laufenden Verkehr noch durchgehende Messung. Schraffuren kennzeichnen bekannte Lücken der genannten Quelle. Unbekannte Zeiten stehen rechts vom Trennstrich. Mit den Pfeiltasten wechselst du zwischen Punkten in Lesereihenfolge. Ziehen dreht den Raum.</p>
+<p>Dies ist eine Offline-Ansicht redaktioneller Angaben. Ein Punkt mit dem Status „Beobachtung“ gibt die Einstufung der Eingabedatei wieder. Die Karte prüft die Struktur. Die Prüfung der Originalquellen bleibt ein eigener Schritt.</p>
+<div id="stamp"></div>
+</details>
+</div>
+</main>
+<script type="application/json" id="data">@@DATA@@</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const data=JSON.parse($('data').textContent), points=data.points;
+const labels={OBSERVED:'Beobachtung',USER_REPORTED:'Rückmeldung',UNKNOWN:'Offen',OBSERVATION_GAP:'Messlücke'};
+const colors={OBSERVED:'#79edce',USER_REPORTED:'#89c5ff',UNKNOWN:'#ffbf69',OBSERVATION_GAP:'#ffbf69'};
+const marks=[...new Set(points.flatMap(p=>[p.at,p.end]).filter(Number.isInteger))].sort((a,b)=>a-b);
+const unstamped=points.some(p=>p.at===null);
+const time=t=>t===null?'Zeit offen':new Date(t).toISOString().slice(11,t%1000?23:19);
+const pad=n=>String(n).padStart(2,'0');
+const text=(id,value)=>{$(id).textContent=value};
+const canvas=document.querySelector('canvas'), ctx=canvas.getContext('2d');
+let selected=0, linear=false, front=false, angle=.48, pitch=.28, hits=[], raf=0;
+text('question',data.question); text('origin',data.origin+' · offline');
+text('stamp','SHA-256 der Eingabe · '+data.digest);
+const buttons=points.map((p,i)=>{
+ const b=document.createElement('button');b.textContent=pad(i+1);b.title=data.layers[p.layer]+' · '+p.title;
+ b.setAttribute('aria-label',b.textContent+' '+b.title);b.onclick=()=>choose(i);
+ $('route').append(b);return b;
+});
+function showFrame(f){
+ $('frame').hidden=!f;
+ if(!f)return;
+ const parts=[['Ethernet',14,'#a8b7fd','Rahmen der lokalen Übertragung.'],['IPv4',20,'#72bdfc','Netzwerkadressen und Protokoll.'],['TCP',20,'#78efce','Ports und Reihenfolge im Datenstrom.'],['TLS',5,'#ffcb7c','Äußerer Typ, Versionsfeld und Länge.'],['Verschlüsselt',f.encrypted,'#7796a9','Die Länge allein verrät keinen Nachrichtentyp.']];
+ text('bytes',f.total+' Byte · Abschnitte maßstäblich');$('bar').replaceChildren();$('sizes').replaceChildren();
+ let offset=0;
+ for(const [name,n,col,desc] of parts){
+  const piece=document.createElement('span'), b=document.createElement('button'), start=offset;offset+=n;
+  piece.style.cssText='flex:'+n+';background:'+col;$('bar').append(piece);
+  b.textContent=name+' '+n;b.style.borderColor=col;
+  b.onclick=()=>{text('segment','Byte '+start+'–'+(start+n-1)+' · '+desc);
+   for(const e of $('sizes').children)e.setAttribute('aria-pressed',String(b===e));
+   for(const e of $('bar').children)e.style.opacity=e===piece?1:.42;
+  };
+  $('sizes').append(b);
+ }
+ $('sizes').lastElementChild.click();
+}
+function choose(index,update=true){
+ selected=Math.max(0,Math.min(points.length-1,index));
+ const p=points[selected];
+ buttons.forEach((b,i)=>b.setAttribute('aria-current',i===selected?'step':'false'));
+ const rail=$('route'), box=buttons[selected].getBoundingClientRect(), left=rail.getBoundingClientRect().left;
+ if(box.left<left||box.right>left+rail.clientWidth)rail.scrollLeft+=box.left-left-rail.clientWidth/2+box.width/2;
+ $('back').disabled=selected===0;$('forward').textContent=selected===points.length-1?'Anfang':'Weiter';
+ text('zone',data.layers[p.layer]+' · '+labels[p.state]);$('zone').style.color=colors[p.state];
+ text('counter',pad(selected+1)+' / '+pad(points.length));
+ text('time',time(p.at)+(p.end?' – '+time(p.end)+' · '+((p.end-p.at)/1000).toLocaleString('de-DE')+' s':''));
+ text('title',p.title);text('fact',p.fact);text('bound',p.limit);text('next',p.trigger);
+ text('source',p.source+' · '+p.cluster);text('point','Wartepunkt #'+p.id);
+ const same=points.map((q,i)=>i).filter(i=>p.at!==null&&points[i].at!==null&&Math.floor(p.at/1000)===Math.floor(points[i].at/1000));
+ $('pair').hidden=same.length<2;
+ if(same.length>1){
+  const other=same[(same.indexOf(selected)+1)%same.length];
+  text('pair','Gleiche Sekunde · '+data.layers[points[other].layer]+' '+pad(other+1));
+  $('pair').onclick=()=>choose(other);
+ }
+ showFrame(p.frame);
+ if(update && location.hash!=='#'+p.id)location.replace('#'+p.id);
+ repaint();
+}
+function hashStart(){const i=points.findIndex(p=>'#'+p.id===location.hash);choose(i<0?0:i,false)}
+window.addEventListener('hashchange',()=>{if(location.hash!=='#'+points[selected].id)hashStart()});
+$('back').onclick=()=>choose(selected-1);
+$('forward').onclick=()=>choose((selected+1)%points.length);
+document.addEventListener('keydown',e=>{
+ if(e.altKey||e.ctrlKey||e.metaKey)return;
+ if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();choose(selected+(e.key==='ArrowLeft'?-1:1))}
+});
+$('linear').onclick=()=>{linear=!linear;repaint()};
+$('flat').onclick=()=>{front=!front;repaint()};
+$('orient').onclick=()=>{front=linear=false;angle=.48;pitch=.28;repaint()};
+function moment(t){
+ if(t===null)return 1.13;
+ if(marks.length<=1)return .5;
+ return linear?(t-marks[0])/(marks.at(-1)-marks[0]):marks.indexOf(t)/(marks.length-1);
+}
+function repaint(){
+ if(raf)cancelAnimationFrame(raf);
+ raf=requestAnimationFrame(()=>{raf=0;draw()});
+}
+function draw(){
+ const w=canvas.clientWidth,h=canvas.clientHeight,ratio=Math.min(3,devicePixelRatio||1),small=w<530;
+ if(w===0||h===0)return;
+ const targetW=Math.round(w*ratio),targetH=Math.round(h*ratio);
+ if(canvas.width!==targetW||canvas.height!==targetH){canvas.width=targetW;canvas.height=targetH}
+ ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,w,h);hits=[];
+ $('linear').setAttribute('aria-pressed',String(linear));$('flat').setAttribute('aria-pressed',String(front));
+ text('clock',data.clock+' · '+(linear?'Zeitmaßstab':'Abstände gespreizt')+' · '+(front?'Frontalansicht':'Zum Drehen ziehen'));
+ const ac=points[selected], col=colors[ac.state], hold=unstamped?1.18:1.04;
+ const yaw=front?0:angle, tilt=front?0:pitch;
+ // Camera yaw and pitch around six parallel decks. The display is fit after projection.
+ const sn=Math.sin(yaw),cs=Math.cos(yaw),st=Math.sin(tilt),ct=Math.cos(tilt);
+ function project(t,l,z=0){
+  const x=(t-.5)*10,y=2.5-l,d=sn*x+cs*z;
+  const scale=front?1:26/(26+d*ct-y*st);
+  return [(cs*x-sn*z)*scale,(-y*ct-d*st)*scale];
+ }
+ const corners=[];
+ for(const a of [-.04,hold])for(const b of [-.35,5.35])for(const c of [-.47,.47])corners.push(project(a,b,c));
+ const xs=corners.map(v=>v[0]),ys=corners.map(v=>v[1]);
+ const x0=Math.min(...xs),y0=Math.min(...ys),margin=small?78:110,top=small?16:21;
+ const sx=(w-margin-(small?10:21))/(Math.max(...xs)-x0),sy=(h-2*top)/(Math.max(...ys)-y0);
+ const pt=(t,l,z=0)=>{const [a,b]=project(t,l,z);return [margin+(a-x0)*sx,top+(b-y0)*sy]};
+ function line(nodes,stroke,width=1,fill=''){
+  ctx.beginPath();for(const [x,y] of nodes)ctx.lineTo(x,y);
+  if(fill){ctx.closePath();ctx.fillStyle=fill;ctx.fill()}
+  if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=width;ctx.stroke()}
+ }
+ function label(str,x,y,align,color,size,weight=500){
+  ctx.fillStyle=color;ctx.textBaseline='middle';ctx.textAlign=align;
+  ctx.font=weight+' '+size+'px "Segoe UI",system-ui,sans-serif';ctx.fillText(str,x,y)
+ }
+ for(let k=0;k<=20;k++){
+  const t=k*.05;line([pt(t,-.28,.4),pt(t,5.28,.4)],k%5?'#b0eaff0b':'#b0eaff20');
+ }
+ const times=[ac.at,ac.end].filter(Number.isInteger);
+ for(const t of times){
+  const s=moment(t);
+  line([pt(s,-.32,-.4),pt(s,-.32,.4),pt(s,5.3,.4),pt(s,5.3,-.4)],col+'77',1,col+'14');
+ }
+ if(unstamped){
+  ctx.setLineDash([3,5]);line([pt(1.064,-.3),pt(1.064,5.35)],'#f9bc6d80');ctx.setLineDash([]);
+  const [x,y]=pt(1.13,-.31);label('?',x,y,'center','#f9bc6d',13);
+ }
+ if(marks.length){
+  const [a,b]=pt(moment(marks[0]),-.31),[c,d]=pt(moment(marks.at(-1)),-.31);
+  label(time(marks[0]).slice(0,8),a,b-11,'left','#abc1cf',small?10:12);
+  if(marks.length>1)label(time(marks.at(-1)).slice(0,8),c,d-11,'right','#abc1cf',small?10:12);
+ }
+ for(let j=5;j>=0;j--){
+  const active=ac.layer===j,width=front?.10:0;
+  const lo=t=>pt(t,j+width,-.40),hi=t=>pt(t,j-width,.40);
+  const x=-.035,end=1.03;
+  const side=[lo(x),lo(end),pt(end,j+width+.087,-.4),pt(x,j+width+.087,-.4)];
+  line(side,active?'#467f81':'#284858',.7,active?'#174b54':'#122e3e');
+  const paint=ctx.createLinearGradient(...lo(x),...hi(end));
+  paint.addColorStop(0,active?'#276366':'#1f4152');paint.addColorStop(.54,active?'#16434b':'#122e40');paint.addColorStop(1,'#0c202a');
+  line([lo(x),hi(x),hi(end),lo(end)],active?col+'b0':'#466376',1,paint);
+  ctx.setLineDash([small?3:6,small?5:10]);line([pt(x,j),pt(end,j)],active?col+'bd':'#7aa6b57d');ctx.setLineDash([]);
+  const [lx,ly]=pt(x,j);
+  label(data.layers[j],lx-10,ly,'right',active?col:'#c1d9e3',small?11:14,active?700:500);
+  for(const p of points.filter(p=>p.layer===j&&p.end!==undefined)){
+   const a=moment(p.at),b=moment(p.end);
+   const v=[pt(a,j+.2),pt(a,j-.2),pt(b,j-.2),pt(b,j+.2)];
+   line(v,'#ffb55e',1,'#321f18');ctx.save();ctx.clip();
+   for(let q=0;q<w+h;q+=7)line([[q,0],[q-h,h]],'#ffba6f99',1.5);
+   ctx.restore();
+  }
+ }
+ const sorted=points.map((p,i)=>i).sort((a,b)=>Number(a===selected)-Number(b===selected));
+ for(const i of sorted){
+  const p=points[i],active=i===selected, color=colors[p.state];
+  const [x,y]=pt(p.end?(moment(p.at)+moment(p.end))/2:moment(p.at),p.layer);
+  hits.push({x,y,i});
+  const r=(small?9:12)+(active?2:0);
+  const glow=ctx.createRadialGradient(x,y,0,x,y,r*3.1);
+  glow.addColorStop(0,color+(active?'b0':'65'));glow.addColorStop(1,color+'00');
+  ctx.fillStyle=glow;ctx.fillRect(x-4*r,y-4*r,8*r,8*r);
+  ctx.beginPath();
+  if(p.state==='OBSERVED'||p.end)ctx.arc(x,y,r,0,Math.PI*2);
+  else{for(const [dx,dy] of [[0,-1.23],[1.23,0],[0,1.23],[-1.23,0]])ctx.lineTo(x+r*dx,y+r*dy);ctx.closePath()}
+  ctx.fillStyle=active?color:'#081c27';ctx.fill();ctx.strokeStyle=color;ctx.lineWidth=1.6;ctx.stroke();
+  if(active){ctx.beginPath();ctx.arc(x,y,1.55*r,0,Math.PI*2);ctx.strokeStyle=color+'a0';ctx.lineWidth=1;ctx.stroke()}
+  label(pad(i+1),x,y,'center',active?'#082128':color,small?10:12,700);
+ }
+}
+let down;
+canvas.onpointerdown=e=>{
+ if(e.button!==0)return;
+ canvas.setPointerCapture(e.pointerId);down={x:e.clientX,y:e.clientY,a:angle,p:pitch,moved:false};
+};
+canvas.onpointermove=e=>{
+ if(!down)return;
+ const dx=e.clientX-down.x,dy=e.clientY-down.y;
+ if(Math.hypot(dx,dy)>6)down.moved=true;
+ if(down.moved){
+  front=false;angle=Math.max(-.57,Math.min(.78,down.a+dx*.004));
+  pitch=Math.max(.08,Math.min(.48,down.p-dy*.003));repaint();
+ }
+};
+canvas.onpointercancel=()=>{down=null};
+canvas.onpointerup=e=>{
+ if(!down)return;
+ if(!down.moved){
+  const b=canvas.getBoundingClientRect(), near=hits.map(o=>({...o,d:Math.hypot(o.x-e.clientX+b.left,o.y-e.clientY+b.top)}))
+   .filter(o=>o.d<21).sort((a,b)=>a.d-b.d);
+  if(near.length)choose(near[0].i);
+ }
+ down=null;
+};
+new ResizeObserver(repaint).observe($('scene'));hashStart();
+</script>
+</body></html>

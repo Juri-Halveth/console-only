@@ -80,6 +80,7 @@ intro = '''<section class="public-ready" aria-labelledby="what-is-korridot">
 <nav class="public-cta" aria-label="KORRIDOT Einstiege">
 <a class="primary" href="#korridot-demo">Demo erkunden</a>
 <a href="?spur=gg24">GG24 · Förder-Zeitspur</a>
+<a href="./etagen.html">Etagen · vom Export zum Paket</a>
 <a href="#so-funktioniert-es">So funktioniert es</a>
 <a href="https://github.com/Juri-Halveth/console-only">Quellcode &amp; Tests</a>
 <a href="https://juri-halveth.github.io/arbeiten/#contact">Projekt anfragen</a>
@@ -170,6 +171,10 @@ for name in ('airlock.js', 'preview.js'):
     version = sha256((OUT / name).read_bytes()).hexdigest()[:16]
     page = page.replace(f'src="./{name}"', f'src="./{name}?v={version}"')
 (OUT / 'index.html').write_text(page, encoding='utf-8', newline='\n')
+# Only the versioned demo is permitted. No environment or local case inputs.
+sys.path.insert(0, str(ROOT / 'src'))
+import etagen
+(OUT / 'etagen.html').write_bytes(etagen.render(etagen.prepare()))
 if checking:
     generated = sorted(p.relative_to(OUT) for p in OUT.rglob('*') if p.is_file())
     changed = [p.as_posix() for p in generated if not (published / p).is_file()

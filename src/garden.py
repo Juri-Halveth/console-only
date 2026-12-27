@@ -338,6 +338,16 @@ small{{font:12px/1.7 ui-monospace,monospace;color:#9cbbb0;overflow-wrap:anywhere
 
 
 def main(argv=None, root=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0] == 'etagen':
+        if hasattr(sys.stdout, 'reconfigure'):
+            sys.stdout.reconfigure(encoding='utf-8')
+        from etagen import main as etagen_main
+        try:
+            return etagen_main(argv[1:])
+        except (ValueError, OSError) as exc:
+            print(f'ETAGEN STOP · {exc}', file=sys.stderr)
+            return 1
     parser = argparse.ArgumentParser(prog='./garden', description='Aus einem Keim wachsen Äste, die im Garten sichtbar werden.')
     sub = parser.add_subparsers(dest='action', required=True)
     sub.add_parser('init')
@@ -353,6 +363,7 @@ def main(argv=None, root=None):
     p.add_argument('operation', choices=('start', 'status', 'pause', 'weiter'))
     p.add_argument('--json', action='store_true')
     sub.add_parser('live')
+    sub.add_parser('etagen', help='Offline-Spuren und Wartepunkte ansehen (etagen --help)')
     flugtor = sub.add_parser('flugtor', help='Flugschleuse mit der mitgelieferten KORRIDOT-Demo öffnen')
     flight_options = flugtor.add_mutually_exclusive_group()
     flight_options.add_argument('--port', type=int, default=0, help='Lokaler Port (0 wählt einen freien Port)')
