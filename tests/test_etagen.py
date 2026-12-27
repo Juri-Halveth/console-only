@@ -97,3 +97,47 @@ class EtagenTests(unittest.TestCase):
         self.assertNotEqual(self.cli("--html", html).returncode, 0)
         self.assertEqual(html.read_bytes(), b"untouched")
         self.assertNotEqual(self.cli("--html", self.src).returncode, 0)
+
+    def history(self):
+        source = etagen.prepare()
+        draft = dict(schema='halveth.pulsar.v1', base=source['digest'], point='ende', versions=[])
+        prev = source['digest']
+        for i, status in enumerate(['DRAFT','READY_FOR_REVIEW','DRAFT'], 1):
+            row = [i, f'2025-01-01T10:00:0{i}.000Z', status, 'Lesart '+str(i),
+                   'Zuordnung fehlt', 'Laufbeleg', 'Quelle ergänzt', prev]
+            body = [draft['schema'],draft['base'],draft['point'],*row]
+            prev = sha256(json.dumps(body, separators=(',', ':'), ensure_ascii=False).encode()).hexdigest()
+            draft['versions'].append(row + [prev])
+        return draft
+
+    def test_return_from_review_preserves_original(self):
+        original = etagen.prepare()
+        draft = self.history()
+        self.write(draft)
+        r = self.cli('--pulsar', self.src, '--json')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        output = json.loads(r.stdout)
+        self.assertEqual(output['proposal'], draft)
+        self.assertEqual(output['points'], [original['points'][2]])
+        self.assertEqual(output['proposal']['versions'][-1][2], 'DRAFT')
+        self.assertEqual(original, etagen.prepare())
+        self.assertNotEqual(self.cli('--pulsar', self.src, '--punkt', 'netz').returncode, 0)
+        self.assertNotEqual(self.cli('--pulsar', self.src, '--html', self.root/'never.html').returncode, 0)
+        self.assertFalse((self.root/'never.html').exists())
+
+    def test_draft_rejects_mismatches(self):
+        original = etagen.prepare()
+        for field, value in [(0, True),(1, 'yesterday'),(2,'ACCEPTED'),(3,'Geändert'),
+                             (4,''),(5,'\x1b'),(6,' '),(7,'0'*64),(8,'0'*64)]:
+            with self.subTest(field=field):
+                draft = self.history()
+                draft['versions'][0][field] = value
+                self.write(draft)
+                with self.assertRaises(ValueError):
+                    etagen.verify_draft(self.src, original)
+        for key, value in [('versions',[]),('point','netz'),('base','f'*64),('accept',True)]:
+            draft = self.history()
+            draft[key] = value
+            self.write(draft)
+            with self.assertRaises(ValueError):
+                etagen.verify_draft(self.src, original)

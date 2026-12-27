@@ -63,6 +63,23 @@ details p{max-width:760px}#zone{padding:3px 0;font-weight:650}.note{font-size:13
  .key{font-size:11px;gap:4px 10px}.viewbar .meta{flex-basis:100%}
  #scene{min-height:286px}.foot{padding-bottom:3px}#counter{font-size:11px}#back,#forward{font-size:14px}
 }
+#edit{color:var(--a);border-color:#467467;margin-top:12px;width:100%}
+dialog{max-width:min(900px,96vw);width:100%;max-height:92dvh;background:#0b1c26;color:var(--ink);border:1px solid #44616f;border-radius:15px;padding:clamp(14px,3vw,30px);overscroll-behavior:contain}
+dialog::backdrop{background:#010a10db}
+dialog .row{flex-wrap:wrap}
+dialog p{font-size:14px;color:#b5cddb}
+dialog textarea,dialog select{font:inherit;background:#071219;border:1px solid #365767;color:var(--ink);border-radius:8px;padding:9px}
+dialog textarea{width:100%;min-height:77px;resize:vertical;display:block;margin:4px 0 11px;font-size:15px}
+dialog header{padding-bottom:10px}
+dialog label{font-size:14px;color:var(--a)}
+.compare{display:grid;grid-template-columns:1fr 1.15fr;gap:22px;margin-top:16px}
+#reference{overflow-wrap:anywhere;border-left:2px solid #47867b;padding-left:13px}
+#reference b{font-size:13px;color:var(--a)}
+#draft-note{margin-top:11px;color:var(--gold);overflow-wrap:anywhere;min-height:21px}
+#save{background:var(--a);color:#08251d;font-weight:650}
+.actions{display:flex;flex-wrap:wrap;gap:9px}
+#edit-status{font-size:12px;letter-spacing:.06em;color:var(--gold)}
+@media(max-width:670px){.compare{grid-template-columns:1fr;gap:12px}dialog{max-height:95dvh}.actions button{flex-grow:1}}
 </style>
 </head>
 <body>
@@ -92,6 +109,7 @@ details p{max-width:760px}#zone{padding:3px 0;font-weight:650}.note{font-size:13
 <button id="pair" hidden></button>
 <div class="meta" id="source"></div>
 <div class="meta" id="point"></div>
+<button id="edit">Pulsar · Korrektur entwerfen</button>
 </aside>
 </div>
 <nav aria-label="Wartepunkte"><button id="back">Zurück</button><div id="route"></div><button id="forward">Weiter</button></nav>
@@ -105,6 +123,23 @@ details p{max-width:760px}#zone{padding:3px 0;font-weight:650}.note{font-size:13
 </details>
 </div>
 </main>
+<dialog id="pulsar" aria-labelledby="edit-title">
+<header><div class="brand">PULSAR <span id="edit-status">ENTWURF</span></div><button id="close">Schließen</button></header>
+<h2 id="edit-title"></h2>
+<p>Dein Vorschlag bleibt neben dem Original. Du kannst jede Fassung weiterbearbeiten. Speichere die Datei vor dem Schließen des Browser-Tabs.</p>
+<div class="row"><label for="version">Vergangene Fassungen</label><select id="version"></select><button id="load">Datei öffnen</button><input hidden type="file" id="import" accept=".json,application/json"></div>
+<div id="version-info" class="meta" style="margin-top:10px;overflow-wrap:anywhere"></div>
+<div class="compare">
+<div><div id="reference"></div><p id="ref-source" class="meta"></p></div>
+<div>
+<label>Deine Lesart<textarea id="reading" rows="3" maxlength="640"></textarea></label>
+<label>Was bleibt offen?<textarea id="boundary" rows="2" maxlength="640"></textarea></label>
+<label>Wann prüfen wir weiter?<textarea id="when" rows="2" maxlength="640"></textarea></label>
+<label>Was hat sich geändert? Welcher Beleg fehlt oder kam dazu?<textarea id="why" rows="2" maxlength="640" placeholder="Änderungsgrund oder Quellenverweis"></textarea></label>
+</div></div>
+<div class="actions"><button id="save">Entwurf vormerken</button><button id="ready">Zur Prüfung markieren</button><button id="download">Datei speichern</button></div>
+<p role="status" id="draft-note"></p>
+</dialog>
 <script type="application/json" id="data">@@DATA@@</script>
 <script>
 'use strict';
@@ -147,6 +182,8 @@ function showFrame(f){
 function choose(index,update=true){
  selected=Math.max(0,Math.min(points.length-1,index));
  const p=points[selected];
+ const saved=histories.get(p.id);
+ text('edit',saved&&(saved.rows.length||!sameValues(saved.values,original(p)))?'Pulsar · weiterbearbeiten':'Pulsar · Korrektur entwerfen');
  buttons.forEach((b,i)=>b.setAttribute('aria-current',i===selected?'step':'false'));
  const rail=$('route'), box=buttons[selected].getBoundingClientRect(), left=rail.getBoundingClientRect().left;
  if(box.left<left||box.right>left+rail.clientWidth)rail.scrollLeft+=box.left-left-rail.clientWidth/2+box.width/2;
@@ -168,11 +205,11 @@ function choose(index,update=true){
  repaint();
 }
 function hashStart(){const i=points.findIndex(p=>'#'+p.id===location.hash);choose(i<0?0:i,false)}
-window.addEventListener('hashchange',()=>{if(location.hash!=='#'+points[selected].id)hashStart()});
+window.addEventListener('hashchange',()=>{if(!$('pulsar').open&&location.hash!=='#'+points[selected].id)hashStart()});
 $('back').onclick=()=>choose(selected-1);
 $('forward').onclick=()=>choose((selected+1)%points.length);
 document.addEventListener('keydown',e=>{
- if(e.altKey||e.ctrlKey||e.metaKey)return;
+ if(e.altKey||e.ctrlKey||e.metaKey||$('pulsar').open)return;
  if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();choose(selected+(e.key==='ArrowLeft'?-1:1))}
 });
 $('linear').onclick=()=>{linear=!linear;repaint()};
@@ -297,6 +334,134 @@ canvas.onpointerup=e=>{
  }
  down=null;
 };
+// Separate browser journal. The displayed source and its classification remain untouched.
+const histories=new Map(), formKeys=['reading','boundary','when','why'], schema='halveth.pulsar.v1';
+let current, busy=false;
+const original=p=>[p.fact,p.limit,p.trigger,''];
+const fields=()=>formKeys.map(k=>$(k).value);
+const sameValues=(a,b)=>a.every((s,i)=>s===b[i]);
+const titleFor=s=>s==='DRAFT'?'Entwurf':'Prüfbereit';
+const last=()=>current.rows.at(-1);
+const baseFields=()=>last()?last().slice(3,7):original(current.point);
+const dirty=()=>!sameValues(fields(),baseFields());
+const ensure=(ok,msg)=>{if(!ok)throw new Error(msg)};
+async function fingerprint(point,record){
+ const bytes=new TextEncoder().encode(JSON.stringify([schema,data.digest,point.id,...record]));
+ const buf=await crypto.subtle.digest('SHA-256',bytes);
+ return Array.from(new Uint8Array(buf),n=>n.toString(16).padStart(2,'0')).join('');
+}
+function validChange(v,p){
+ ensure(v.length===4&&v.every(s=>typeof s==='string'&&s.trim()===s&&[...s].length>=1&&[...s].length<=320
+    &&!/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u.test(s)),
+    'Bitte alle Felder einzeilig mit 1–320 Zeichen ausfüllen. Keine Leerzeichen am Rand.');
+ ensure(!sameValues(v.slice(0,3),original(p)),'Die Lesart, Grenze oder Bedingung muss sich vom Original unterscheiden.');
+}
+function options(){
+ const picker=$('version');picker.replaceChildren(new Option('Original','0'));
+ current.rows.forEach(row=>picker.add(new Option('V'+row[0]+' · '+titleFor(row[2]),String(row[0]))));
+ picker.value=String(current.rows.length);
+}
+function displayDraft(vals){
+ formKeys.forEach((key,i)=>$(key).value=vals[i]);
+ current.values=fields();refresh();
+}
+function refresh(){
+ const n=current.rows.length;
+ const v=current.rows[Number($('version').value)-1];
+ text('version-info',v?'V'+v[0]+' · '+titleFor(v[2])+' · '+v[1]+' · '+v[8].slice(0,16):'Original · '+data.digest.slice(0,16));
+ text('edit-status',dirty()?'IN ARBEIT':n?'V'+n+' · '+titleFor(last()[2]).toUpperCase():'ORIGINAL');
+ $('download').disabled=!n||dirty()||busy;
+ for(const k of ['save','ready','load','close','version',...formKeys])$(k).disabled=busy;
+}
+function edit(){
+ const p=points[selected];
+ if(!histories.has(p.id))histories.set(p.id,{point:p,rows:[],values:original(p)});
+ current=histories.get(p.id);
+ text('edit-title',p.title);
+ $('reference').replaceChildren();
+ for(const [name,value] of [['Original · '+labels[p.state],p.fact],['Offene Frage',p.limit],['Wiederaufnahme',p.trigger]]){
+  const b=document.createElement('b'),paragraph=document.createElement('p');
+  b.textContent=name;paragraph.textContent=value;$('reference').append(b,paragraph);
+ }
+ text('ref-source',p.source+' · #'+p.id+' · '+data.digest.slice(0,12));
+ options();displayDraft(current.values);text('draft-note','Nur hier auf diesem Gerät. Es gibt keine automatische Übernahme.');
+ if(!$('pulsar').open)$('pulsar').showModal();$('pulsar').scrollTop=0;
+}
+async function protect(action){
+ if(busy)return;
+ busy=true;refresh();
+ try{await action()}catch(error){text('draft-note',error.message)}finally{busy=false;refresh()}
+}
+function save(state){return protect(async()=>{
+ const p=current.point,v=fields();validChange(v,p);
+ ensure(current.rows.length<48,'48 Fassungen erreicht. Bitte den Verlauf sichern.');
+ ensure(dirty()||last()?.[2]!==state,'Dieser Stand ist bereits vorgemerkt.');
+ const row=[current.rows.length+1,new Date().toISOString(),state,...v,last()?.[8]||data.digest];
+ row.push(await fingerprint(p,row));current.rows.push(row);
+ current.values=v;options();
+ text('draft-note','V'+row[0]+' · '+titleFor(state)+' · im Tab vorgemerkt. Zum Behalten „Datei speichern“ wählen.');
+})}
+$('edit').onclick=edit;
+$('close').onclick=()=>$('pulsar').close();
+$('pulsar').oncancel=e=>{if(busy)e.preventDefault()};
+$('pulsar').onclose=()=>{text('edit',current.rows.length||dirty()?'Pulsar · weiterbearbeiten':'Pulsar · Korrektur entwerfen')};
+$('save').onclick=()=>save('DRAFT');
+$('ready').onclick=()=>save('READY_FOR_REVIEW');
+for(const k of formKeys)$(k).oninput=()=>{
+ current.values=fields();refresh();text('draft-note','Änderung offen. Vormerken erzeugt die nächste Fassung.');
+};
+$('version').onchange=()=>{
+ const n=Number($('version').value);
+ if(dirty()&&!confirm('Die noch nicht vorgemerkte Bearbeitung durch die gewählte Fassung ersetzen?')){
+  $('version').value=String(current.rows.length);return
+ }
+ displayDraft(n?current.rows[n-1].slice(3,7):original(current.point));
+ text('draft-note','Ausgangspunkt '+(n?'V'+n:'Original')+'. Bestehende Fassungen bleiben erhalten.');
+};
+$('download').onclick=()=>{
+ if(!last()||dirty()||busy)return;
+ const payload={schema,base:data.digest,point:current.point.id,versions:current.rows};
+ const blob=new Blob([JSON.stringify(payload)],{type:'application/json'});
+ const link=document.createElement('a');link.download='Pulsar-'+current.point.id+'-v'+last()[0]+'.json';
+ link.href=URL.createObjectURL(blob);link.click();setTimeout(()=>URL.revokeObjectURL(link.href),3000);
+ current.requested=last()[8];
+ text('draft-note','Download angefordert. Die Datei enthält deine Vorschläge im Klartext. Privat aufbewahren.');
+};
+$('load').onclick=()=>$('import').click();
+$('import').onchange=()=>protect(async()=>{
+ const file=$('import').files[0];$('import').value='';if(!file)return;
+ ensure(file.size<=1024*1024,'Datei zu groß.');
+ const raw=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(await file.arrayBuffer());
+ const o=JSON.parse(raw);
+ ensure(o&&o.schema===schema&&o.base===data.digest,'Diese Datei gehört zu einer anderen Ausgangsfassung.');
+ ensure(Object.keys(o).sort().join(',')==='base,point,schema,versions'&&JSON.stringify(o)===raw,'Bitte die unveränderte Pulsar-Datei öffnen.');
+ const p=points.find(q=>q.id===o.point);
+ ensure(p&&Array.isArray(o.versions)&&o.versions.length>=1&&o.versions.length<=48,'Unbekannter Punkt oder leere Versionsliste.');
+ let prev=data.digest;
+ for(let i=0;i<o.versions.length;i++){
+  const row=o.versions[i];
+  ensure(Array.isArray(row)&&row.length===9&&row[0]===i+1&&row[7]===prev&&['DRAFT','READY_FOR_REVIEW'].includes(row[2]),'Versionsfolge ungültig.');
+  ensure(typeof row[1]==='string'&&/^[0-9]{4}-/.test(row[1])&&!row[1].startsWith('0000')&&new Date(row[1]).toISOString()===row[1],'Bearbeitungszeit ungültig.');
+  validChange(row.slice(3,7),p);
+  ensure(await fingerprint(p,row.slice(0,8))===row[8],'Abweichende Prüfsumme bei V'+(i+1)+'.');
+  prev=row[8];
+ }
+ const old=histories.get(p.id);
+ if(old){
+  ensure(sameValues(old.values,old.rows.at(-1)?.slice(3,7)||original(p)),'Am Ziel gibt es offene Änderungen. Zuerst vormerken.');
+  ensure(old.rows.every((row,i)=>row[8]===o.versions[i]?.[8]),'Zweiter Verlauf. In einem getrennten Tab vergleichen. Nichts ersetzt.');
+ }
+ histories.set(p.id,{point:p,rows:o.versions,values:o.versions.at(-1).slice(3,7),requested:prev});
+ choose(points.indexOf(p));edit();text('draft-note','Verlauf geprüft und geladen. Das Original bleibt erhalten.');
+});
+window.addEventListener('beforeunload',event=>{
+ for(const item of histories.values()){
+  const tail=item.rows.at(-1);
+  if((tail&&tail[8]!==item.requested)||!sameValues(item.values,tail?.slice(3,7)||original(item.point))){
+   event.preventDefault();event.returnValue=true;break;
+  }
+ }
+});
 new ResizeObserver(repaint).observe($('scene'));hashStart();
 </script>
 </body></html>

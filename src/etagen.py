@@ -1,5 +1,6 @@
 """Read bounded, curated observation notes. Never starts a recorder."""
 import argparse
+from datetime import datetime
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -98,11 +99,47 @@ def time_label(ms):
     return f"{ms//3600000:02}:{ms//60000%60:02}:{ms//1000%60:02}.{ms%1000:03}"
 
 
+def verify_draft(path, data):
+    """Verify a proposal history without applying any proposed change."""
+    with path.open('rb') as f:
+        raw = f.read(1024 * 1024 + 1)
+    require(len(raw) <= 1024 * 1024, 'Entwurf größer als 1 MiB')
+    try:
+        obj = json.loads(raw.decode('utf-8'), object_pairs_hook=distinct)
+    except RecursionError as exc:
+        raise ValueError('Entwurf zu tief verschachtelt') from exc
+    require(type(obj) is dict and set(obj) == {'schema','base','point','versions'}
+            and obj['schema'] == 'halveth.pulsar.v1' and obj['base'] == data['digest'],
+            'Entwurf gehört zu einer anderen Fassung')
+    point = next((p for p in data['points'] if p['id'] == obj['point']), None)
+    require(point is not None, 'Wartepunkt passt nicht')
+    rows = obj['versions']
+    require(type(rows) is list and 1 <= len(rows) <= 48, '1 bis 48 Entwürfe erforderlich')
+    previous = data['digest']
+    for i, row in enumerate(rows, 1):
+        require(type(row) is list and len(row) == 9, 'Ungültige Entwurfszeile')
+        number, recorded, state, reading, bound, trigger, reason, parent, stamp = row
+        require(type(number) is int and number == i and parent == previous, 'Falscher Vorgänger')
+        require(type(recorded) is str and re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z',recorded),
+                'Ungültige Bearbeitungszeit')
+        datetime.fromisoformat(recorded)
+        require(state in ('DRAFT', 'READY_FOR_REVIEW'), 'Keine automatische Freigabe')
+        for value in (reading, bound, trigger, reason):
+            line(value, 320)
+        require([reading,bound,trigger] != [point['fact'],point['limit'],point['trigger']], 'Keine Änderung')
+        body = [obj['schema'], data['digest'], point['id'], *row[:-1]]
+        encoded = json.dumps(body, separators=(',', ':'), ensure_ascii=False).encode()
+        require(sha256(encoded).hexdigest() == stamp, 'Stand des Entwurfs passt nicht')
+        previous = stamp
+    return obj
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--input", type=Path, help="Lokale JSON-Notizen statt Demo")
     parser.add_argument("--punkt", help="Wartepunkt nach ID")
     parser.add_argument("--stand", help="Nur denselben SHA-256-Stand fortsetzen")
+    parser.add_argument("--pulsar", type=Path, help="Änderungsvorschlag getrennt vom Original prüfen")
     fmt = parser.add_mutually_exclusive_group()
     fmt.add_argument("--json", action="store_true", help="Übergabe für lokale Werkzeuge")
     fmt.add_argument("--html", type=Path, help="Neue interaktive Offline-Datei schreiben")
@@ -110,6 +147,12 @@ def main(argv=None):
     args = parser.parse_args(argv)
     data = prepare(args.input)
     require(args.stand is None or args.stand == data["digest"], "Stand abweichend, neue Fassung separat prüfen")
+    if args.pulsar:
+        require(args.html is None and not args.vorlage, "Entwurf als Text oder JSON prüfen")
+        draft = verify_draft(args.pulsar, data)
+        require(args.punkt in (None, draft["point"]), "Falscher Wartepunkt für diesen Entwurf")
+        args.punkt = draft["point"]
+        data["proposal"] = draft
     if args.vorlage:
         require(args.input is None and args.punkt is None and args.stand is None, "Vorlage nur separat")
         print((HERE / "etagen-demo.json").read_text(encoding="utf-8"), end="")
@@ -138,6 +181,11 @@ def main(argv=None):
             print("  Quelle  " + p["source"] + " · " + p["cluster"])
             print("  Grenze  " + p["limit"])
             print("  Weiter  " + p["trigger"])
+        if args.pulsar:
+            rev, when, status, reading, bound, trigger, reason, _, digest = draft["versions"][-1]
+            print(f"\nPulsar · Vorschlag {rev} · {status} · {when} · nicht übernommen")
+            print("  Lesart  " + reading + "\n  Grenze  " + bound + "\n  Weiter  " + trigger)
+            print("  Grund   " + reason + "\n  SHA-256 " + digest)
         print("\nFortsetzen mit denselben Eingabedaten und --punkt ID --stand " + data["digest"])
     return 0
 

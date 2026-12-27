@@ -1,6 +1,9 @@
 # Etagen · Wo wissen wir genug, um weiterzufragen?
 
-[Interaktive Beispielspur](https://juri-halveth.github.io/console-only/etagen.html) · [Offline-Datei](docs/etagen.html) · [Eingabe](src/etagen-demo.json)
+[Interaktive Offline-Datei zum Herunterladen](docs/etagen.html) · [Eingabe](src/etagen-demo.json)
+
+Lade die HTML-Datei über „Download raw file“ herunter und öffne sie lokal im
+Browser. Die Datei enthält die Beispielspur und den Bearbeitungsmodus.
 
 Ein Studio meldet einen fertigen Export. Kurz darauf sendet ein Dienst Daten.
 Ging die Datei nach draußen? Springe in der Karte zu **02** und **03**. Die beiden
@@ -14,6 +17,37 @@ Ziehe zum Drehen, wechsle mit den Pfeiltasten den Wartepunkt oder stelle auf
 „Frontal“. Schalte „Echte Zeitabstände“ ein, um kurze und lange Abstände zu
 vergleichen. Bei eng benachbarten Punkten bleiben die Nummerntasten unter der
 Karte einzeln anwählbar. Lesereihenfolge und Ereigniszeit sind getrennt.
+
+## Pulsar · vor der Entscheidung
+
+1. Wähle einen Punkt und öffne **Pulsar · Korrektur entwerfen**. Das Original bleibt links oder auf kleinen Bildschirmen oben stehen.
+2. Korrigiere deine Lesart, die Grenze oder die Bedingung für die nächste Prüfung. Ergänze einen Änderungsgrund. Jedes Feld enthält eine Textzeile mit höchstens 320 Zeichen.
+3. **Entwurf vormerken** fügt eine Fassung im aktuellen Tab hinzu. **Zur Prüfung markieren** erzeugt ebenfalls eine Fassung. Beide sind weiter bearbeitbar. Bei einer neuen Änderung zeigt das Fenster wieder „In Arbeit“.
+4. **Datei speichern** lädt die Fassungen dieses Punkts als JSON herunter. Bearbeitest du mehrere Punkte, speichere jeden separat. Beim Neuladen oder Schließen des Tabs gehen ungesicherte Entwürfe verloren. Die Dateien enthalten Klartext.
+5. In derselben Ausgangskarte kannst du über **Datei öffnen** fortsetzen. Wähle eine ältere Fassung, ändere sie und merke die neue am Ende vor. Bei konkurrierenden Verläufen öffne die Karte zum Vergleich in einem zweiten Tab.
+
+Die Bearbeitungszeit kommt von der Geräteuhr. Sie bleibt getrennt von der
+Ereigniszeit. Jede Fassung bindet den Eingabedigest, Punkt und Vorgänger.
+Die Prüfsummen helfen, abweichende Stände zu erkennen. Wer alle Werte neu
+berechnet, kann eine andere formal gültige Historie erzeugen. Verwahre
+deshalb den letzten vertrauten Stand separat. Der Verlauf belegt weder
+Urheberschaft noch fachliche Richtigkeit. „Prüfbereit“ erteilt keine
+Freigabe. Die Karte hat keinen automatischen Übernahmepfad.
+
+Pro Punkt gelten bis zu 48 Fassungen und 1 MiB pro Datei. Der Browser
+erwartet das unveränderte kompakte Exportformat. Die CLI prüft die
+eingelesenen Werte und gibt den Vorschlag neben dem Original aus.
+
+```bash
+bash garden etagen --pulsar "/privat/Pulsar-ende-v2.json" --json
+```
+
+Bei eigenen Notizen zusätzlich `--input` mit der ursprünglichen JSON-Datei angeben.
+
+Der optionale Browsertest `node tests/etagen-browser.cjs` benötigt Playwright
+und Chromium. Bei getrennten Installationen lassen sich die bestehenden
+Variablen `HALVETH_PLAYWRIGHT` und `HALVETH_BROWSER` setzen. Der Test arbeitet
+offline mit der öffentlichen Beispielspur.
 
 ## Wenn die Untersuchung stockt
 
