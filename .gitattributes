@@ -8,6 +8,9 @@ docs/*.js -text
 docs/*.css -text
 docs/*.mjs -text
 docs/index.html -text
+docs/etagen.html -text
+src/etagen.html text eol=lf
+src/etagen-demo.json text eol=lf
 
 # The offline adapter verifies its complete source bytes on all platforms.
 /tools/qwen/HALVETH-Qwen-NOVA-v3.sh -text

@@ -1,5 +1,13 @@
 # Console Only · Console Zero
 
+**[Etagen · eine Spur durch sechs Ebenen](ETAGEN.md)**
+
+Ging die Datei nach dem Export ins Netz? Drehe die Zeitkarte, vergleiche zwei
+Protokolle derselben Sekunde und untersuche ein Beispielpaket. Mit
+`bash garden etagen --punkt ende` kannst du eine offene Frage wieder aufnehmen.
+Im [Pulsar-Entwurf](ETAGEN.md#pulsar--vor-der-entscheidung) bleiben Korrekturen bis zur Entscheidung bearbeitbar.
+[Offline-Datei](docs/etagen.html) · [Anleitung und Grenzen](ETAGEN.md)
+
 Console Zero speichert ausgewählte Quellen auf deinem Rechner. Garden zeichnet die Programmläufe auf, die du über `./garden run` startest. Mit KORRIDOT kannst du gespeicherte Ereignisse räumlich erkunden.
 
 - **[KORRIDOT im Browser öffnen](https://juri-halveth.github.io/console-only/)**. Starte an der Flugschleuse zum Schwarzen Loch. Die [GG24-Zeitspur](https://juri-halveth.github.io/console-only/?spur=gg24) führt direkt zu öffentlichen Förderberichten und Transaktionsbelegen.

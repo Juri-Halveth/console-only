@@ -1,0 +1,108 @@
+{
+  "schema": "halveth.etagen.v1",
+  "question": "Ging die Datei nach dem Export ins Netz?",
+  "clock": "Modellzeit · ein Tag",
+  "points": [
+    {
+      "id": "anzeige",
+      "layer": 0,
+      "at": 36000000,
+      "state": "USER_REPORTED",
+      "title": "Der Export ist fertig",
+      "fact": "Eine Person sieht „Fertig“ im Studio. Wir kennen den Zeitpunkt ihrer Rückmeldung.",
+      "limit": "Der genaue Klick und die gespeicherte Datei fehlen in dieser Ansicht.",
+      "trigger": "Den Exportauftrag im Bericht anhand seiner Auftragsnummer suchen.",
+      "source": "Rückmeldung zum Export",
+      "cluster": "Bedienung"
+    },
+    {
+      "id": "auftrag",
+      "layer": 1,
+      "at": 36002000,
+      "state": "OBSERVED",
+      "title": "Ein Ziel ist eingetragen",
+      "fact": "Im Bericht zum Auftrag A steht „lokal gespeichert“. Zwei Ansichten zeigen dieselbe Zeile.",
+      "limit": "Das sind zwei Ansichten eines Eintrags. Der Bericht allein sagt wenig über die geschriebenen Bytes.",
+      "trigger": "Den erzeugten Dateistand mit dem erwarteten Stand vergleichen.",
+      "source": "Auftragsjournal · Eintrag A",
+      "cluster": "Studio"
+    },
+    {
+      "id": "ende",
+      "layer": 2,
+      "at": 36002000,
+      "state": "OBSERVED",
+      "title": "Der Exportprozess endet",
+      "fact": "Der Exportprozess beendet sich mit Status 0. Die Berichtszeile liegt in derselben Sekunde.",
+      "limit": "Mit der Uhr allein lässt sich der Prozess keinem Auftrag sicher zuordnen.",
+      "trigger": "Eine gemeinsame Laufkennung in Prozessstart und Auftragsjournal suchen.",
+      "source": "Prozessprotokoll · Ende",
+      "cluster": "Betriebssystem"
+    },
+    {
+      "id": "netz",
+      "layer": 3,
+      "at": 36003500,
+      "state": "OBSERVED",
+      "title": "Eine Verbindung ist aktiv",
+      "fact": "Ein anderer Dienst hat eine offene Verbindung. Wir sehen Übertragungsmetadaten.",
+      "limit": "Zwischen Export und Dienst fehlt die Zuordnung. Auch ein unabhängiger Statusabruf passt ins Bild.",
+      "trigger": "Im Dienstprotokoll nach einer Auftragskennung für diese Verbindung sehen.",
+      "source": "Verbindungstabelle · Stichprobe",
+      "cluster": "Betriebssystem"
+    },
+    {
+      "id": "luecke",
+      "layer": 2,
+      "at": 36005000,
+      "state": "OBSERVATION_GAP",
+      "title": "Sechs Sekunden fehlen",
+      "fact": "Der Prozessbeobachter pausiert zwischen zwei Messfenstern. Die Lücke betrifft diese Spur.",
+      "limit": "Ein leerer Abschnitt lässt offen, was in dieser Zeit geschah.",
+      "trigger": "Für genau diesen Zeitraum ein bereits vorhandenes zweites Protokoll prüfen.",
+      "source": "Zeitgrenzen der Aufzeichnung",
+      "cluster": "Betriebssystem",
+      "end": 36011000
+    },
+    {
+      "id": "erneut",
+      "layer": 2,
+      "at": 36012500,
+      "state": "OBSERVED",
+      "title": "Die Aufzeichnung läuft wieder",
+      "fact": "Ein Kontrollereignis erscheint im zweiten Messfenster.",
+      "limit": "Die Kontrolle gilt für dieses Fenster. Die vorherige Lücke bleibt bestehen.",
+      "trigger": "Die Zeitgrenzen beider Messungen getrennt erhalten.",
+      "source": "Kontrollereignis · Fenster B",
+      "cluster": "Betriebssystem"
+    },
+    {
+      "id": "paket",
+      "layer": 4,
+      "at": 36015250,
+      "state": "OBSERVED",
+      "title": "Was steckt im Paket?",
+      "fact": "Ein späteres Paket enthält einen vollständigen TLS-Datensatz. Öffne unten die einzelnen Abschnitte.",
+      "limit": "Ein verschlüsselter Abschnitt von 512 Byte verrät weder die Datei noch den Zweck der Nachricht.",
+      "trigger": "Eine Nachrichtenkennung im Anwendungsprotokoll derselben Sitzung suchen.",
+      "source": "Beispielrahmen · ein Datensatz",
+      "cluster": "Paketansicht",
+      "frame": {
+        "total": 571,
+        "encrypted": 512
+      }
+    },
+    {
+      "id": "inhalt",
+      "layer": 5,
+      "at": null,
+      "state": "UNKNOWN",
+      "title": "War es die exportierte Datei?",
+      "fact": "Für die Nachricht fehlt ein passender Anwendungsbeleg. Derzeit passen sowohl eine Statusmeldung als auch eine Übertragung zum Befund.",
+      "limit": "Dieser Wartepunkt hat keine Ereigniszeit. Die Karte lässt ihn außerhalb der Zeitachse stehen.",
+      "trigger": "Nur bei einer passenden Zuordnung von Auftrag, Sitzung und Nachricht weiterentscheiden.",
+      "source": "Offene Frage · kein Inhaltsbeleg",
+      "cluster": "Anwendung"
+    }
+  ]
+}
